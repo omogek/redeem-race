@@ -95,6 +95,20 @@ app.post("/api/admin/rounds", adminOnly, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal membuat ronde." }); }
 });
 
+app.delete("/api/admin/rounds/:id", adminOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1)
+    return res.status(400).json({ error: "ID ronde tidak valid." });
+  try {
+    const { rowCount } = await pool.query("delete from rounds where id=$1", [id]);
+    if (!rowCount) return res.status(404).json({ error: "Ronde tidak ditemukan." });
+    res.json({ ok: true, message: "Ronde berhasil dihapus." });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal menghapus ronde." });
+  }
+});
+
 app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
   const id = Number(req.params.id);
   const action = req.params.action;
