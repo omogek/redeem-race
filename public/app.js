@@ -17,7 +17,7 @@ async function refresh(){
 }
 function render(){
  const open=roundsCache.filter(r=>r.status==="open");
- $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3><small>Ronde #${r.id}</small></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
+ $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
  ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required><input name="code" maxlength="120" placeholder="Redeem code" required autocomplete="off"><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
  const winners=roundsCache.filter(r=>r.winner_username);
  $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}</span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
