@@ -44,7 +44,7 @@ app.get("/api/admin/rounds", adminOnly, async (_req, res) => {
 app.get("/api/state", async (_req, res) => {
   try {
     const { rows } = await pool.query(
-      "select id, game_name, round_name, status, winner_username, winner_at, created_at from rounds order by id desc limit 100"
+      "select id, game_name, round_name, status, winner_username, winner_at, created_at, case when status = 'claimed' then code else null end as redeemed_code from rounds order by id desc limit 100"
     );
     res.json({ rounds: rows });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat data." }); }
