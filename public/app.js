@@ -1,4 +1,4 @@
-let roundsCache=[];let adminRoundsCache=[];let adminPassword="";
+let roundsCache=[];let adminRoundsCache=[];let adminPassword="";const participantNames=new Map();
 const $=id=>document.getElementById(id);
 function toast(message,error=false){const el=$("toast");el.textContent=message;el.className=error?"error":"";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3200)}
 async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(adminPassword?{"x-admin-password":adminPassword}:{}),...(options.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||"Permintaan gagal.");return data}
@@ -19,11 +19,12 @@ async function refresh(){
 function render(){
  const open=roundsCache.filter(r=>r.status==="open");
  $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
- ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required><input name="code" maxlength="120" placeholder="Redeem code" required autocomplete="off"><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
+ ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required value="${esc(participantNames.get(String(r.id))||"")}"><input name="code" maxlength="120" placeholder="Redeem code" required autocomplete="off"><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
  const winners=roundsCache.filter(r=>r.winner_username);
- $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}</span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
+ $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}<small class="redeemed-code">Code: ${esc(r.redeemed_code||"")}</small></span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
  if(!$("adminArea").hidden)renderAdmin();
 }
+document.addEventListener("input",e=>{if(e.target.matches('.entry input[name="username"]'))participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value)});
 document.addEventListener("focusout",e=>{
  if(e.target.matches(".entry input")&&!e.relatedTarget?.closest(".entry"))setTimeout(()=>refresh(),0);
 });
