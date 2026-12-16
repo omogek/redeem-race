@@ -37,7 +37,7 @@ async function loadAdminRounds(){
 }
 function renderAdmin(){
  $("adminRounds").innerHTML=adminRoundsCache.map(r=>
-  '<div class="admin-row"><div class="admin-round-info"><div><strong>'+esc(r.game_name)+' · '+esc(r.round_name)+'</strong> <small>('+esc(r.status)+')</small>'+(r.winner_username?' <small>· Pemeny: '+esc(r.winner_username)+'</small>':'')+'</div><div class="admin-secret">Kunci jawaban: <code>'+esc(r.code)+'</code></div></div><div class="admin-actions">'+(r.status==="claimed"?'<strong>WINNER LOCKED</strong>':'<button class="secondary" data-action="'+(r.status==="open"?"close":"open")+'" data-id="'+r.id+'">'+(r.status==="open"?"Tutup":"Buka")+' ronde</button>')+'<button class="delete-round" data-delete-id="'+r.id+'">Hapus</button></div></div>'
+  '<div class="admin-row"><div class="admin-round-info"><div><strong>'+esc(r.game_name)+' · '+esc(r.round_name)+'</strong> <small>('+esc(r.status)+')</small>'+(r.winner_username?' <small>· Pemenang: '+esc(r.winner_username)+'</small>':'')+'</div><div class="admin-secret">Kunci jawaban: <code>'+esc(r.code)+'</code></div></div><div class="admin-actions">'+(r.status==="claimed"?'<strong>WINNER LOCKED</strong>':'<button class="secondary" data-action="'+(r.status==="open"?"close":"open")+'" data-id="'+r.id+'">'+(r.status==="open"?"Tutup":"Buka")+' ronde</button>')+'<button class="delete-round" data-delete-id="'+r.id+'">Hapus</button></div></div>'
  ).join("")||'<p class="muted">Belum ada ronde.</p>';
 }
 $("adminRounds").onclick=async e=>{
