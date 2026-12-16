@@ -112,4 +112,8 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
-app.listen(PORT, () => console.log(`Redeem Race running on port ${PORT}`));
+module.exports = app;
+
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`Redeem Race running on port ${PORT}`));
+}
