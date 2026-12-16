@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redeem Race</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="brand">🏁 REDEEM <span>RACE</span></div><div class="live">● LIVE ARENA</div></header>
+<main>
+<section class="hero"><p class="eyebrow">TIKTOK LIVE MINI EVENT</p><h1>BE THE <span>FASTEST.</span></h1><p>Masukkan username game dan redeem code untuk memenangkan ronde.</p></section>
+<section class="panel">
+  <div class="section-head"><div><p class="eyebrow">ACTIVE CHALLENGE</p><h2>Daftar Ronde</h2></div><button id="refreshBtn" class="secondary">↻ Refresh</button></div>
+  <div id="rounds" class="rounds"><p class="muted">Memuat ronde...</p></div>
+</section>
+<section class="panel">
+  <p class="eyebrow">RACE HISTORY</p><h2>Pemenang Terbaru</h2><div id="winners" class="winners"><p class="muted">Belum ada pemenang.</p></div>
+</section>
+<details class="admin panel">
+<summary>Host / Admin Dashboard</summary>
+<div class="admin-login"><label>Password Admin<input id="adminPassword" type="password" placeholder="Masukkan password admin"></label><button id="adminLogin" class="secondary">Masuk Admin</button></div>
+<div id="adminArea" hidden>
+<form id="createRound" class="create-form">
+<label>Nama Game<input id="gameName" required placeholder="Contoh: Roblox / Minecraft / Game lain"></label>
+<label>Nama Ronde<input id="roundName" required placeholder="Contoh: Ronde 1"></label>
+<label>Redeem Code Rahasia<input id="secretCode" required autocomplete="off" placeholder="Hanya diketahui host"></label>
+<button class="primary" type="submit">+ Buat Ronde</button>
+</form>
+<div id="adminRounds"></div>
+</div><p id="adminMessage" class="muted"></p>
+</details>
+<footer>REDEEM RACE · Fair play, fastest accepted submission wins.</footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body></html>
