@@ -1,0 +1,21 @@
+let roundsCache=[];let adminPassword="";
+const $=id=>document.getElementById(id);
+function toast(message,error=false){const el=$("toast");el.textContent=message;el.className=error?"error":"";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3200)}
+async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(adminPassword?{"x-admin-password":adminPassword}:{}),...(options.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||"Permintaan gagal.");return data}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function refresh(){try{const data=await api("/api/state");roundsCache=data.rounds||[];render()}catch(e){$("rounds").innerHTML='<p class="muted">Server belum terhubung ke database. Coba lagi nanti.</p>'}}
+function render(){
+ const open=roundsCache.filter(r=>r.status==="open");
+ $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3><small>Ronde #${r.id}</small></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
+ ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required><input name="code" maxlength="120" placeholder="Redeem code" required autocomplete="off"><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
+ const winners=roundsCache.filter(r=>r.winner_username);
+ $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}</span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
+ if(!$("adminArea").hidden)renderAdmin();
+}
+document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:form.code.value})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
+$("refreshBtn").onclick=refresh;
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/state");$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";renderAdmin()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+$("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:$("secretCode").value})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
+function renderAdmin(){$("adminRounds").innerHTML=roundsCache.map(r=>`<div class="admin-row"><span>${esc(r.game_name)} · ${esc(r.round_name)} <small>(${r.status})</small></span>${r.status==="claimed"?"<strong>WINNER LOCKED</strong>":`<button class="secondary" data-action="${r.status==="open"?"close":"open"}" data-id="${r.id}">${r.status==="open"?"Tutup":"Buka"} ronde</button>`}</div>`).join("")}
+$("adminRounds").onclick=async e=>{const b=e.target.closest("button[data-action]");if(!b)return;try{await api(`/api/admin/rounds/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});toast("Status ronde diperbarui.");await refresh()}catch(err){toast(err.message,true)}};
+refresh();setInterval(refresh,3000);
