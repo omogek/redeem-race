@@ -31,6 +31,16 @@ function cleanText(value, max = 80) {
 
 app.post("/api/admin/verify", adminOnly, (_req, res) => res.json({ ok: true }));
 
+// Secret answer keys are available only to authenticated admins.
+app.get("/api/admin/rounds", adminOnly, async (_req, res) => {
+  try {
+    const { rows } = await pool.query(
+      "select id, game_name, round_name, status, code, winner_username from rounds order by id desc limit 100"
+    );
+    res.json({ rounds: rows });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat daftar ronde admin." }); }
+});
+
 app.get("/api/state", async (_req, res) => {
   try {
     const { rows } = await pool.query(
