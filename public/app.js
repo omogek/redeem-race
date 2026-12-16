@@ -1,4 +1,4 @@
-let roundsCache=[];let adminPassword="";
+let roundsCache=[];let adminRoundsCache=[];let adminPassword="";
 const $=id=>document.getElementById(id);
 function toast(message,error=false){const el=$("toast");el.textContent=message;el.className=error?"error":"";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3200)}
 async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(adminPassword?{"x-admin-password":adminPassword}:{}),...(options.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||"Permintaan gagal.");return data}
@@ -10,6 +10,7 @@ async function refresh(){
   // Do not replace participant form DOM while a participant is typing.
   if(document.activeElement?.closest(".entry"))return;
   render();
+  if(!$("adminArea").hidden)await loadAdminRounds();
  }catch(e){
   if(!document.activeElement?.closest(".entry"))
    $("rounds").innerHTML='<p class="muted">Server belum terhubung ke database. Coba lagi nanti.</p>';
@@ -28,10 +29,16 @@ document.addEventListener("focusout",e=>{
 });
 document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:form.code.value})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
 $("refreshBtn").onclick=refresh;
-$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";renderAdmin()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:$("secretCode").value})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
+async function loadAdminRounds(){
+ try{const data=await api("/api/admin/rounds");adminRoundsCache=data.rounds||[];renderAdmin()}
+ catch(err){toast(err.message,true)}
+}
 function renderAdmin(){
- $("adminRounds").innerHTML=roundsCache.map(r=>`<div class="admin-row"><span>${esc(r.game_name)} · ${esc(r.round_name)} <small>(${r.status})</small>${r.winner_username? `<small> · Pemenang: ${esc(r.winner_username)}</small>`:""}</span><div class="admin-actions">${r.status==="claimed"?"<strong>WINNER LOCKED</strong>":`<button class="secondary" data-action="${r.status==="open"?"close":"open"}" data-id="${r.id}">${r.status==="open"?"Tutup":"Buka"} ronde</button>`}<button class="delete-round" data-delete-id="${r.id}">Hapus</button></div></div>`).join("")||'<p class="muted">Belum ada ronde.</p>';
+ $("adminRounds").innerHTML=adminRoundsCache.map(r=>
+  '<div class="admin-row"><div class="admin-round-info"><div><strong>'+esc(r.game_name)+' · '+esc(r.round_name)+'</strong> <small>('+esc(r.status)+')</small>'+(r.winner_username?' <small>· Pemeny: '+esc(r.winner_username)+'</small>':'')+'</div><div class="admin-secret">Kunci jawaban: <code>'+esc(r.code)+'</code></div></div><div class="admin-actions">'+(r.status==="claimed"?'<strong>WINNER LOCKED</strong>':'<button class="secondary" data-action="'+(r.status==="open"?"close":"open")+'" data-id="'+r.id+'">'+(r.status==="open"?"Tutup":"Buka")+' ronde</button>')+'<button class="delete-round" data-delete-id="'+r.id+'">Hapus</button></div></div>'
+ ).join("")||'<p class="muted">Belum ada ronde.</p>';
 }
 $("adminRounds").onclick=async e=>{
  const del=e.target.closest("button[data-delete-id]");
