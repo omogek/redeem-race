@@ -17,8 +17,10 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 function adminOnly(req, res, next) {
   const supplied = req.get("x-admin-password") || "";
-  if (!ADMIN_PASSWORD || supplied.length !== ADMIN_PASSWORD.length ||
-      !crypto.timingSafeEqual(Buffer.from(supplied), Buffer.from(ADMIN_PASSWORD))) {
+  const suppliedBytes = Buffer.from(supplied);
+  const expectedBytes = Buffer.from(ADMIN_PASSWORD || "");
+  if (!ADMIN_PASSWORD || suppliedBytes.length !== expectedBytes.length ||
+      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
     return res.status(401).json({ error: "Admin password salah." });
   }
   next();
@@ -26,6 +28,8 @@ function adminOnly(req, res, next) {
 function cleanText(value, max = 80) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
+
+app.post("/api/admin/verify", adminOnly, (_req, res) => res.json({ ok: true }));
 
 app.get("/api/state", async (_req, res) => {
   try {
