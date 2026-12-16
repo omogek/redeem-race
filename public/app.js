@@ -30,6 +30,22 @@ document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))retu
 $("refreshBtn").onclick=refresh;
 $("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";renderAdmin()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:$("secretCode").value})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
-function renderAdmin(){$("adminRounds").innerHTML=roundsCache.map(r=>`<div class="admin-row"><span>${esc(r.game_name)} · ${esc(r.round_name)} <small>(${r.status})</small></span>${r.status==="claimed"?"<strong>WINNER LOCKED</strong>":`<button class="secondary" data-action="${r.status==="open"?"close":"open"}" data-id="${r.id}">${r.status==="open"?"Tutup":"Buka"} ronde</button>`}</div>`).join("")}
-$("adminRounds").onclick=async e=>{const b=e.target.closest("button[data-action]");if(!b)return;try{await api(`/api/admin/rounds/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});toast("Status ronde diperbarui.");await refresh()}catch(err){toast(err.message,true)}};
+function renderAdmin(){
+ $("adminRounds").innerHTML=roundsCache.map(r=>`<div class="admin-row"><span>${esc(r.game_name)} · ${esc(r.round_name)} <small>(${r.status})</small>${r.winner_username? `<small> · Pemenang: ${esc(r.winner_username)}</small>`:""}</span><div class="admin-actions">${r.status==="claimed"?"<strong>WINNER LOCKED</strong>":`<button class="secondary" data-action="${r.status==="open"?"close":"open"}" data-id="${r.id}">${r.status==="open"?"Tutup":"Buka"} ronde</button>`}<button class="delete-round" data-delete-id="${r.id}">Hapus</button></div></div>`).join("")||'<p class="muted">Belum ada ronde.</p>';
+}
+$("adminRounds").onclick=async e=>{
+ const del=e.target.closest("button[data-delete-id]");
+ if(del){
+  const id=del.dataset.deleteId;
+  if(!confirm("Hapus ronde ini secara permanen? Jika ronde memiliki pemenang, riwayat pemenangnya juga akan terhapus."))return;
+  del.disabled=true;
+  try{await api(`/api/admin/rounds/${id}`,{method:"DELETE"});toast("Ronde berhasil dihapus.");await refresh()}
+  catch(err){toast(err.message,true);del.disabled=false}
+  return;
+ }
+ const b=e.target.closest("button[data-action]");
+ if(!b)return;
+ try{await api(`/api/admin/rounds/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});toast("Status ronde diperbarui.");await refresh()}
+ catch(err){toast(err.message,true)}
+};
 refresh();setInterval(refresh,3000);
