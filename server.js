@@ -214,7 +214,12 @@ async function ensureTtsTable() {
       )`);
       await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
       await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=2, updated_at=now() where id=1 and layout_version < 2");
-    })();
+    })().catch(error => {
+      // Allow a later request to retry schema initialization after a transient failure.
+      ttsTableReady = null;
+      console.error("TTS_SCHEMA_INIT_ERROR", error);
+      throw error;
+    });
   }
   return ttsTableReady;
 }
