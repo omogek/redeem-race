@@ -219,18 +219,22 @@
       const data = await response.json();
       if (!response.ok) {
         input.value = "";
-        showToast(data.error || data.message || "Gagal menyimpan jawaban.", true);
-        await refresh();
+        showToast(data.error || data.message || "Jawaban belum dapat disimpan. Silakan coba lagi.", true);
+        // Do not wait for the background refresh before unlocking this cell.
+        refresh();
       } else {
         updateBoard(data);
         showToast(data.won ? "Kamu memenangkan OMOGEK TTS!" : "Jawaban tersimpan.");
       }
     } catch (e) {
       input.value = "";
-      showToast("Koneksi bermasalah. Coba lagi.", true);
+      showToast("Koneksi bermasalah. Silakan coba huruf ini lagi.", true);
     } finally {
       pending.delete(key);
       if (state) updateBoard(state);
+      // Always release this input after the request, unless the round has been won.
+      input.disabled = !!(state && state.status === "claimed");
+      if (state && state.status !== "claimed") input.focus();
     }
   }
   $("resetBoard").addEventListener("click", async () => {
