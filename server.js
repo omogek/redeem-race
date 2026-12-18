@@ -166,6 +166,127 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal mengubah ronde." }); }
 });
 
+
+// OMOGEK TTS: one shared crossword board for every participant.
+const TTS_ENTRIES = [
+  { number: 1, direction: "down", clue: "Bokem Omogek", answer: "NADA", row: 3, col: 7 },
+  { number: 2, direction: "down", clue: "Item Peta Hotel Level 5 & 6", answer: "KOREK", row: 0, col: 6 },
+  { number: 3, direction: "down", clue: "Tidak Jago", answer: "NUBE", row: 0, col: 4 },
+  { number: 4, direction: "across", clue: "Item Peta Hotel", answer: "OFUDA", row: 6, col: 8 },
+  { number: 5, direction: "across", clue: "Opah Mode Impossible", answer: "LEGEND", row: 3, col: 3 },
+  { number: 6, direction: "down", clue: "Item Peta Chapter 2", answer: "DECOY", row: 3, col: 8 },
+  { number: 7, direction: "down", clue: "Moderator Omogek", answer: "MILO", row: 1, col: 3 },
+  { number: 8, direction: "across", clue: "Lobby Opah", answer: "MOTOR", row: 4, col: 0 }
+];
+const TTS_ROWS = 8;
+const TTS_COLS = 11;
+const TTS_CELLS = (() => {
+  const cells = {};
+  for (const entry of TTS_ENTRIES) {
+    const dr = entry.direction === "down" ? 1 : 0;
+    const dc = entry.direction === "across" ? 1 : 0;
+    for (let i = 0; i < entry.answer.length; i++) {
+      const key = (entry.row + dr * i) + "," + (entry.col + dc * i);
+      cells[key] = entry.answer[i];
+    }
+  }
+  return cells;
+})();
+let ttsTableReady;
+async function ensureTtsTable() {
+  if (!ttsTableReady) {
+    ttsTableReady = (async () => {
+      await pool.query(`create table if not exists public.tts_board (
+        id integer primary key default 1 check (id = 1),
+        letters jsonb not null default '{}'::jsonb,
+        status text not null default 'open' check (status in ('open','claimed')),
+        winner_username text,
+        winner_at timestamptz,
+        updated_at timestamptz not null default now()
+      )`);
+      await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
+    })();
+  }
+  return ttsTableReady;
+}
+function ttsPublicState(row) {
+  return {
+    rows: TTS_ROWS, cols: TTS_COLS, cells: Object.keys(TTS_CELLS),
+    letters: row.letters || {}, status: row.status,
+    winner: row.winner_username, winnerAt: row.winner_at,
+    total: Object.keys(TTS_CELLS).length,
+    filled: Object.keys(row.letters || {}).length,
+    clues: TTS_ENTRIES.map(({number,direction,clue,row,col,answer}) => ({
+      number, direction, clue, row, col, length: answer.length
+    }))
+  };
+}
+app.get("/api/tts/state", async (_req, res) => {
+  try {
+    await ensureTtsTable();
+    const { rows } = await pool.query("select letters, status, winner_username, winner_at from public.tts_board where id=1");
+    res.json(ttsPublicState(rows[0]));
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal memuat papan TTS." });
+  }
+});
+app.post("/api/tts/fill", async (req, res) => {
+  const username = cleanText(req.body.username, 40);
+  const row = Number(req.body.row);
+  const col = Number(req.body.col);
+  const letter = cleanText(req.body.letter, 1).toUpperCase();
+  if (!username || !Number.isInteger(row) || !Number.isInteger(col) || !/^[A-Z]$/.test(letter))
+    return res.status(400).json({ error: "Nama peserta dan satu huruf wajib diisi." });
+  const key = row + "," + col;
+  if (!Object.prototype.hasOwnProperty.call(TTS_CELLS, key))
+    return res.status(400).json({ error: "Kotak tidak valid." });
+  const client = await pool.connect();
+  try {
+    await ensureTtsTable();
+    await client.query("begin");
+    const found = await client.query("select letters, status, winner_username, winner_at from public.tts_board where id=1 for update");
+    const board = found.rows[0];
+    if (board.status === "claimed") {
+      await client.query("commit");
+      return res.status(409).json({ ...ttsPublicState(board), message: "TTS sudah diselesaikan." });
+    }
+    if (board.letters && board.letters[key]) {
+      await client.query("commit");
+      return res.status(409).json({ ...ttsPublicState(board), message: "Kotak ini sudah terisi." });
+    }
+    if (TTS_CELLS[key] !== letter) {
+      await client.query("commit");
+      return res.status(400).json({ error: "Huruf belum tepat." });
+    }
+    const letters = { ...(board.letters || {}), [key]: letter };
+    const completed = Object.keys(letters).length === Object.keys(TTS_CELLS).length;
+    const updated = await client.query(
+      "update public.tts_board set letters=$1::jsonb, status=$2, winner_username=$3, winner_at=$4, updated_at=now() where id=1 returning letters, status, winner_username, winner_at",
+      [JSON.stringify(letters), completed ? "claimed" : "open", completed ? username : null, completed ? new Date() : null]
+    );
+    await client.query("commit");
+    const state = ttsPublicState(updated.rows[0]);
+    return res.json({ ...state, won: completed, message: completed ? "Selamat! Kamu menyelesaikan TTS lebih dulu!" : "Benar!" });
+  } catch (e) {
+    await client.query("rollback");
+    console.error(e);
+    res.status(500).json({ error: "Gagal menyimpan jawaban." });
+  } finally {
+    client.release();
+  }
+});
+app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
+  try {
+    await ensureTtsTable();
+    await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, updated_at=now() where id=1");
+    res.json({ ok: true, message: "Papan TTS berhasil direset." });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal mereset papan TTS." });
+  }
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 module.exports = app;
 
