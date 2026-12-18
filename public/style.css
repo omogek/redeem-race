@@ -91,3 +91,12 @@
 .tts-online-dot{width:8px;height:8px;border-radius:50%;background:#36d879;box-shadow:0 0 10px #36d879;animation:tts-online-pulse 1.8s ease-in-out infinite}
 @keyframes tts-online-pulse{50%{opacity:.45;box-shadow:0 0 3px #36d879}}
 @media(max-width:650px){.tts-online-count{margin:0 0 12px;padding:7px 10px;font-size:9px}.tts-online-count strong{font-size:14px}}
+
+/* Landing page avatar hero: isolated to Quiz Hub */
+.hub-hero{display:flex;align-items:center;justify-content:space-between;gap:28px;text-align:left;padding:34px 18px 42px;min-height:330px}
+.hub-hero-copy{flex:1;min-width:0}
+.hub-hero-copy h1{font-size:clamp(46px,7vw,76px);letter-spacing:-2.5px}
+.hub-hero-copy>p:last-child{max-width:440px;line-height:1.65}
+.hub-avatar-wrap{width:245px;height:285px;flex:0 0 245px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;border-radius:24px;background:linear-gradient(145deg,#e6e8e9,#c8cdd0);border:1px solid #ffffff22;box-shadow:0 18px 45px #0005}
+.hub-avatar{display:block;width:100%;height:100%;object-fit:contain;object-position:center bottom}
+@media(max-width:650px){.hub-hero{flex-direction:column;align-items:center;text-align:center;gap:20px;padding:30px 8px 32px}.hub-hero-copy h1{font-size:clamp(43px,12vw,64px)}.hub-hero-copy>p:last-child{margin-left:auto;margin-right:auto}.hub-avatar-wrap{width:190px;height:215px;flex-basis:215px;border-radius:18px}}
