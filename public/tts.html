@@ -6,6 +6,10 @@
   <meta name="theme-color" content="#080b12">
   <title>OMOGEK TTS · Crossword Challenge</title>
   <link rel="stylesheet" href="/style.css">
+<style>
+.tts-self-reset-row{display:flex;justify-content:flex-end;margin:10px 0 4px}
+#resetMyAnswers{font-size:12px;padding:9px 14px}
+</style>
 </head>
 <body class="tts-page">
 <header>
@@ -32,6 +36,7 @@
     </div>
     <label class="tts-name-label" for="playerName">NAMA PESERTA</label>
     <input id="playerName" maxlength="40" autocomplete="nickname" placeholder="Masukkan username kamu">
+    <div class="tts-self-reset-row"><button id="resetMyAnswers" class="secondary" type="button">RESET JAWABAN SAYA</button></div>
     <div class="tts-progress-line">
       <span id="progressText">0 / 0 kotak terisi</span>
       <span id="progressPercent">0%</span>
@@ -243,6 +248,30 @@
       refresh();
     }
   }
+  $("resetMyAnswers").addEventListener("click", async () => {
+    if (!confirm("Hapus semua jawaban dan progres TTS milik kamu saja? Peserta lain tidak terpengaruh.")) return;
+    const button = $("resetMyAnswers");
+    button.disabled = true;
+    for (const input of inputs.values()) input.disabled = true;
+    try {
+      const response = await fetch("/api/tts/reset-self", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({participantId})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Reset jawaban gagal.");
+      pending.clear();
+      showToast(data.message || "Jawaban kamu berhasil direset.");
+      await refresh();
+    } catch (e) {
+      showToast(e.message || "Gagal mereset jawaban.", true);
+      await refresh();
+    } finally {
+      button.disabled = false;
+      if (state) updateBoard(state);
+    }
+  });
   $("resetBoard").addEventListener("click", async () => {
     const password = $("adminPassword").value;
     if (!password) return showToast("Masukkan admin password.", true);
