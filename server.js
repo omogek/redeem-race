@@ -74,7 +74,7 @@ app.post("/api/submit", async (req, res) => {
       await client.query("commit");
       return res.status(409).json({ status: "CLOSED", message: "ROUND CLOSED" });
     }
-    if (code !== round.code) {
+    if (code.toUpperCase() !== String(round.code).toUpperCase()) {
       await client.query("commit");
       return res.status(400).json({ status: "INVALID", message: "INVALID CODE" });
     }
