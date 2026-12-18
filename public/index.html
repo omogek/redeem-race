@@ -22,7 +22,7 @@
 <form id="createRound" class="create-form">
 <label>Nama Game<input id="gameName" required placeholder="Contoh: Roblox / Minecraft / Game lain"></label>
 <label>Nama Ronde<input id="roundName" required placeholder="Contoh: Ronde 1"></label>
-<label>Redeem Code Rahasia<input id="secretCode" required autocomplete="off" placeholder="Hanya diketahui host"></label>
+<label>Redeem Code Rahasia<div class="code-fields admin-code-fields" aria-label="Kode rahasia terdiri dari tiga bagian"><input name="secretCodePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode rahasia 1" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode rahasia 2" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode rahasia 3" required autocomplete="off" spellcheck="false"></div></label>
 <button class="primary" type="submit">+ Buat Ronde</button>
 </form>
 <div id="adminRounds"></div>
