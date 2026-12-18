@@ -51,6 +51,15 @@ document.addEventListener("focusout",e=>{
 });
 document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:[...form.querySelectorAll('input[name="codePart"]')].map(input=>input.value).join("-")})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
 $("refreshBtn").onclick=refresh;
+$("generateCode").onclick=()=>{
+ const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+ const bytes=new Uint8Array(12);
+ crypto.getRandomValues(bytes);
+ const code=Array.from(bytes,b=>alphabet[b%alphabet.length]);
+ const fields=[...$("createRound").querySelectorAll('input[name="secretCodePart"]')];
+ fields.forEach((input,i)=>input.value=code.slice(i*4,i*4+4).join(""));
+ toast("Kode acak berhasil dibuat.");
+};
 $("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 async function loadAdminRounds(){
