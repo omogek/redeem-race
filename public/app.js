@@ -31,6 +31,11 @@ document.addEventListener("input",e=>{
   const index=parts.indexOf(e.target);
   if(index>=0&&index<parts.length-1)parts[index+1].focus();
  }
+ if(e.target.matches('#createRound input[name="secretCodePart"]')&&e.target.value.length===4){
+  const parts=[...e.target.closest(".admin-code-fields").querySelectorAll('input[name="secretCodePart"]')];
+  const index=parts.indexOf(e.target);
+  if(index>=0&&index<parts.length-1)parts[index+1].focus();
+ }
 });
 document.addEventListener("keydown",e=>{
  if(!e.target.matches('.entry input[name="codePart"]')||e.key!=="Backspace"||e.target.value)return;
@@ -47,7 +52,7 @@ document.addEventListener("focusout",e=>{
 document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:[...form.querySelectorAll('input[name="codePart"]')].map(input=>input.value).join("-")})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
 $("refreshBtn").onclick=refresh;
 $("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
-$("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:$("secretCode").value})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
+$("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 async function loadAdminRounds(){
  try{const data=await api("/api/admin/rounds");adminRoundsCache=data.rounds||[];renderAdmin()}
  catch(err){toast(err.message,true)}
