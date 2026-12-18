@@ -168,18 +168,19 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 
 
 // OMOGEK TTS: one shared crossword board for every participant.
+// Layout follows the user's supplied crossword image exactly (10 rows x 9 columns).
 const TTS_ENTRIES = [
-  { number: 1, direction: "down", clue: "Bokem Omogek", answer: "NADA", row: 3, col: 7 },
-  { number: 2, direction: "down", clue: "Item Peta Hotel Level 5 & 6", answer: "KOREK", row: 0, col: 6 },
-  { number: 3, direction: "down", clue: "Tidak Jago", answer: "NUBE", row: 0, col: 4 },
-  { number: 4, direction: "across", clue: "Item Peta Hotel", answer: "OFUDA", row: 6, col: 8 },
-  { number: 5, direction: "across", clue: "Opah Mode Impossible", answer: "LEGEND", row: 3, col: 3 },
-  { number: 6, direction: "down", clue: "Item Peta Chapter 2", answer: "DECOY", row: 3, col: 8 },
-  { number: 7, direction: "down", clue: "Moderator Omogek", answer: "MILO", row: 1, col: 3 },
-  { number: 8, direction: "across", clue: "Lobby Opah", answer: "MOTOR", row: 4, col: 0 }
+  { number: 1, direction: "down", clue: "Bokem Omogek", answer: "NADA", row: 0, col: 5 },
+  { number: 2, direction: "down", clue: "Item Peta Hotel Level 5 & 6", answer: "KOREK", row: 2, col: 1 },
+  { number: 3, direction: "down", clue: "Tidak Jago", answer: "NUBE", row: 2, col: 3 },
+  { number: 4, direction: "across", clue: "Item Peta Hotel", answer: "OFUDA", row: 3, col: 1 },
+  { number: 5, direction: "across", clue: "Opah Mode Impossible", answer: "LEGEND", row: 5, col: 0 },
+  { number: 6, direction: "down", clue: "Item Peta Chapter 2", answer: "DECOY", row: 5, col: 5 },
+  { number: 7, direction: "down", clue: "Moderator Omogek", answer: "MILO", row: 5, col: 7 },
+  { number: 8, direction: "across", clue: "Lobby Opah", answer: "MOTOR", row: 8, col: 4 }
 ];
-const TTS_ROWS = 8;
-const TTS_COLS = 11;
+const TTS_ROWS = 10;
+const TTS_COLS = 9;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
