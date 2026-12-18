@@ -110,6 +110,7 @@
           input.inputMode = "text";
           input.setAttribute("aria-label", "Baris " + (r+1) + ", kolom " + (c+1));
           input.dataset.key = key;
+          input.addEventListener("focus", () => input.select());
           input.addEventListener("input", () => submitLetter(input, r, c));
           box.appendChild(input);
           inputs.set(key, input);
