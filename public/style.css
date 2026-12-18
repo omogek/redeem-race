@@ -108,3 +108,13 @@
 .redeem-logo{max-width:225px}
 .tts-logo{max-width:225px}
 @media(max-width:650px){.game-art{height:205px}.redeem-logo,.tts-logo{max-width:195px}}
+
+/* Explicit Quiz Hub title colors: override legacy span color rules */
+header .brand .brand-omo,
+.hub-hero h1 .title-omo,
+header .brand .brand-hub,
+.hub-hero h1 .title-hub{color:var(--lime)!important}
+header .brand .brand-gek,
+header .brand .brand-quiz,
+.hub-hero h1 .title-gek,
+.hub-hero h1 .title-quiz{color:#f5f7fb!important}
