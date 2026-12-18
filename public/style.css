@@ -83,3 +83,11 @@
 .tts-cell.word-correct{background:#1e7b4a;border:1px solid #51e394}
 .tts-cell.word-correct .tts-letter{color:#fff}
 .tts-cell:not(.word-correct) .tts-letter{color:#101a25}
+
+
+/* OMOGEK TTS live participant counter */
+.tts-online-count{display:inline-flex;align-items:center;gap:8px;margin:-4px 0 14px;padding:8px 12px;border:1px solid #35553b;border-radius:30px;background:#102017;color:#b9c9bd;font:10px 'DM Mono',monospace;letter-spacing:.7px}
+.tts-online-count strong{color:#54ef91;font-size:15px;margin-right:3px}
+.tts-online-dot{width:8px;height:8px;border-radius:50%;background:#36d879;box-shadow:0 0 10px #36d879;animation:tts-online-pulse 1.8s ease-in-out infinite}
+@keyframes tts-online-pulse{50%{opacity:.45;box-shadow:0 0 3px #36d879}}
+@media(max-width:650px){.tts-online-count{margin:0 0 12px;padding:7px 10px;font-size:9px}.tts-online-count strong{font-size:14px}}
