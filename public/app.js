@@ -43,9 +43,9 @@ document.addEventListener("keydown",e=>{
  const index=parts.indexOf(e.target);
  if(index>0){parts[index-1].focus();parts[index-1].setSelectionRange(parts[index-1].value.length,parts[index-1].value.length)}
 });
-document.addEventListener("paste",e=>{if(e.target.matches('.entry input[name="codePart"]'))e.preventDefault()});
-document.addEventListener("drop",e=>{if(e.target.matches('.entry input[name="codePart"]'))e.preventDefault()});
-document.addEventListener("beforeinput",e=>{if(e.target.matches('.entry input[name="codePart"]')&&e.inputType==="insertFromPaste")e.preventDefault()});
+document.addEventListener("paste",e=>{if(e.target.matches('.entry input[name="username"], .entry input[name="codePart"]'))e.preventDefault()});
+document.addEventListener("drop",e=>{if(e.target.matches('.entry input[name="username"], .entry input[name="codePart"]'))e.preventDefault()});
+document.addEventListener("beforeinput",e=>{if(e.target.matches('.entry input[name="username"], .entry input[name="codePart"]')&&e.inputType==="insertFromPaste")e.preventDefault()});
 document.addEventListener("focusout",e=>{
  if(e.target.matches(".entry input")&&!e.relatedTarget?.closest(".entry"))setTimeout(()=>refresh(),0);
 });
