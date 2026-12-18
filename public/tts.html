@@ -169,16 +169,29 @@
       winner.textContent = "";
     }
   }
+  let refreshInFlight = false;
+  let refreshFailures = 0;
   async function refresh() {
+    // Prevent overlapping polls when a request takes longer than the polling interval.
+    if (refreshInFlight) return;
+    refreshInFlight = true;
     try {
       const response = await fetch("/api/tts/state?participantId=" + encodeURIComponent(participantId), {cache:"no-store"});
-      if (!response.ok) throw new Error("Gagal memuat papan.");
+      if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
+      refreshFailures = 0;
       if (!state || inputs.size === 0) buildGrid(data);
       else updateBoard(data);
     } catch (e) {
-      $("boardStatus").textContent = "KONEKSI TERPUTUS";
-      showToast(e.message || "Gagal memuat papan TTS.", true);
+      refreshFailures++;
+      // A single delayed/failed poll is usually transient; only report a sustained outage.
+      if (refreshFailures >= 3) {
+        $("boardStatus").textContent = "KONEKSI TERPUTUS";
+        if (refreshFailures === 3) showToast("Koneksi ke papan TTS terputus. Mencoba menghubungkan kembali...", true);
+      }
+      console.warn("TTS state refresh failed (" + refreshFailures + "):", e);
+    } finally {
+      refreshInFlight = false;
     }
   }
   async function submitLetter(input, row, col) {
