@@ -19,16 +19,32 @@ async function refresh(){
 function render(){
  const open=roundsCache.filter(r=>r.status==="open");
  $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
- ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required value="${esc(participantNames.get(String(r.id))||"")}"><input name="code" maxlength="120" placeholder="Redeem code" required autocomplete="off"><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
+ ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required value="${esc(participantNames.get(String(r.id))||"")}"><div class="code-fields" aria-label="Redeem code terdiri dari tiga bagian"><input name="codePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode 1" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode 2" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode 3" required autocomplete="off" autocapitalize="off" spellcheck="false"></div><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
  const winners=roundsCache.filter(r=>r.winner_username);
  $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}<small class="redeemed-code">Code: ${esc(r.redeemed_code||"")}</small></span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
  if(!$("adminArea").hidden)renderAdmin();
 }
-document.addEventListener("input",e=>{if(e.target.matches('.entry input[name="username"]'))participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value)});
+document.addEventListener("input",e=>{
+ if(e.target.matches('.entry input[name="username"]'))participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value);
+ if(e.target.matches('.entry input[name="codePart"]')&&e.target.value.length===4){
+  const parts=[...e.target.closest(".code-fields").querySelectorAll('input[name="codePart"]')];
+  const index=parts.indexOf(e.target);
+  if(index>=0&&index<parts.length-1)parts[index+1].focus();
+ }
+});
+document.addEventListener("keydown",e=>{
+ if(!e.target.matches('.entry input[name="codePart"]')||e.key!=="Backspace"||e.target.value)return;
+ const parts=[...e.target.closest(".code-fields").querySelectorAll('input[name="codePart"]')];
+ const index=parts.indexOf(e.target);
+ if(index>0){parts[index-1].focus();parts[index-1].setSelectionRange(parts[index-1].value.length,parts[index-1].value.length)}
+});
+document.addEventListener("paste",e=>{if(e.target.matches('.entry input[name="codePart"]'))e.preventDefault()});
+document.addEventListener("drop",e=>{if(e.target.matches('.entry input[name="codePart"]'))e.preventDefault()});
+document.addEventListener("beforeinput",e=>{if(e.target.matches('.entry input[name="codePart"]')&&e.inputType==="insertFromPaste")e.preventDefault()});
 document.addEventListener("focusout",e=>{
  if(e.target.matches(".entry input")&&!e.relatedTarget?.closest(".entry"))setTimeout(()=>refresh(),0);
 });
-document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:form.code.value})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
+document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:[...form.querySelectorAll('input[name="codePart"]')].map(input=>input.value).join("-")})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
 $("refreshBtn").onclick=refresh;
 $("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:$("secretCode").value})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
