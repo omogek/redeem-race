@@ -22,6 +22,11 @@
 
   <section class="panel tts-player">
     <div class="tts-player-top">
+      <div class="tts-online-count" aria-live="polite">
+        <span class="tts-online-dot"></span>
+        <span><strong id="onlineCount">0</strong> PESERTA ONLINE</span>
+      </div>
+
       <div><p class="eyebrow">LIVE CROSSWORD</p><h2>Papan Teka-Teki Silang</h2></div>
       <div class="tts-live-status" id="boardStatus">MENGHUBUNGKAN...</div>
     </div>
@@ -231,8 +236,37 @@
     } catch (e) { showToast(e.message, true); }
     finally { button.disabled = false; }
   });
+  async function sendHeartbeat() {
+    if (document.visibilityState !== "visible") return;
+    try {
+      await fetch("/api/tts/heartbeat", {
+        method: "POST",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({participantId}),
+        keepalive: true
+      });
+    } catch (_) {}
+  }
+  async function refreshOnlineCount() {
+    try {
+      const response = await fetch("/api/tts/online", {cache:"no-store"});
+      if (!response.ok) return;
+      const data = await response.json();
+      $("onlineCount").textContent = Number(data.count || 0).toLocaleString("id-ID");
+    } catch (_) {}
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      sendHeartbeat();
+      refreshOnlineCount();
+    }
+  });
   refresh();
+  sendHeartbeat();
+  refreshOnlineCount();
   setInterval(refresh, 2200);
+  setInterval(sendHeartbeat, 15000);
+  setInterval(refreshOnlineCount, 15000);
 })();
 </script>
 </body>
