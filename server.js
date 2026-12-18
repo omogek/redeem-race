@@ -251,6 +251,42 @@ function ttsPublicState(row, letters = {}) {
     }))
   };
 }
+// Lightweight TTS presence: count unique browser participants active in the last 45 seconds.
+async function ensureTtsPresenceTable() {
+  await pool.query(`create table if not exists public.tts_presence (
+    participant_id varchar(80) primary key,
+    last_seen timestamptz not null default now()
+  )`);
+  await pool.query("create index if not exists tts_presence_last_seen_idx on public.tts_presence (last_seen)");
+}
+app.post("/api/tts/heartbeat", async (req, res) => {
+  const participantId = req.body.participantId;
+  if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
+  try {
+    await ensureTtsPresenceTable();
+    await pool.query(
+      "insert into public.tts_presence (participant_id,last_seen) values ($1,now()) on conflict (participant_id) do update set last_seen=now()",
+      [participantId]
+    );
+    await pool.query("delete from public.tts_presence where last_seen < now() - interval '45 seconds'");
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal memperbarui status online." });
+  }
+});
+app.get("/api/tts/online", async (_req, res) => {
+  try {
+    await ensureTtsPresenceTable();
+    await pool.query("delete from public.tts_presence where last_seen < now() - interval '45 seconds'");
+    const { rows } = await pool.query("select count(*)::int as count from public.tts_presence where last_seen >= now() - interval '45 seconds'");
+    res.json({ count: rows[0].count });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal memuat jumlah peserta online." });
+  }
+});
+
 app.get("/api/tts/state", async (req, res) => {
   const participantId = req.query.participantId;
   if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
