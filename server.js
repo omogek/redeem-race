@@ -362,6 +362,22 @@ app.post("/api/tts/fill", async (req, res) => {
     client.release();
   }
 });
+app.post("/api/tts/reset-self", async (req, res) => {
+  const participantId = req.body.participantId;
+  if (!validParticipantId(participantId))
+    return res.status(400).json({ error: "ID peserta tidak valid." });
+  try {
+    await ensureTtsTable();
+    const board = await pool.query("select status from public.tts_board where id=1");
+    if (!board.rows[0] || board.rows[0].status === "claimed")
+      return res.status(409).json({ error: "TTS sudah selesai dan tidak bisa direset." });
+    await pool.query("delete from public.tts_entries where participant_id=$1", [participantId]);
+    return res.json({ ok: true, message: "Jawaban kamu berhasil direset." });
+  } catch (e) {
+    console.error("TTS_SELF_RESET_ERROR", e);
+    return res.status(500).json({ error: "Gagal mereset jawaban. Coba lagi." });
+  }
+});
 app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
   try {
     await ensureTtsTable();
