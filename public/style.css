@@ -5,3 +5,5 @@
 .admin-round-info{display:grid;gap:7px;min-width:0}.admin-secret{font:12px 'DM Mono',monospace;color:var(--muted);overflow-wrap:anywhere}.admin-secret code{display:inline-block;margin-left:5px;padding:5px 8px;border:1px solid #46572c;border-radius:6px;background:#111d13;color:var(--lime);font-size:13px}
 
 .redeemed-code{display:block;margin-top:5px;color:var(--lime);font:11px 'DM Mono',monospace;overflow-wrap:anywhere}
+
+.admin-code-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.admin-code-row button{white-space:nowrap;padding:10px 12px}@media(max-width:600px){.admin-code-row{grid-template-columns:1fr}.admin-code-row button{width:100%}}
