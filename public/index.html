@@ -2,34 +2,25 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Redeem Race</title><link rel="stylesheet" href="/style.css">
+<meta name="theme-color" content="#080b12">
+<title>OMOGEK Quiz Hub</title><link rel="stylesheet" href="/style.css">
 </head>
-<body>
-<header><div class="brand">🏁 REDEEM <span>RACE</span></div><div class="live">● LIVE ARENA</div></header>
-<main>
-<section class="hero"><p class="eyebrow">TIKTOK LIVE MINI EVENT</p><h1><span>OMO</span>GEK</h1><p>Masukkan username game dan redeem code untuk memenangkan ronde.</p></section>
-<section class="panel">
-  <div class="section-head"><div><p class="eyebrow">ACTIVE CHALLENGE</p><h2>Daftar Ronde</h2></div><button id="refreshBtn" class="secondary">↻ Refresh</button></div>
-  <div id="rounds" class="rounds"><p class="muted">Memuat ronde...</p></div>
+<body class="hub-page">
+<header><div class="brand">OMOGEK <span>QUIZ HUB</span></div><div class="live">● TIKTOK LIVE</div></header>
+<main class="hub-main">
+<section class="hero hub-hero"><p class="eyebrow">WELCOME TO THE GAME ZONE</p><h1><span>OMO</span>GEK<br>QUIZ HUB</h1><p>Satu tempat untuk semua mini game dan tantangan OMOGEK.</p></section>
+<section class="hub-intro"><div><p class="eyebrow">PILIH PERMAINANMU</p><h2>Choose Your Challenge</h2></div><p class="muted">Masuk ke permainan yang sedang berlangsung.</p></section>
+<section class="game-grid">
+<a class="game-card redeem-card" href="/redeem">
+<div class="game-art"><span class="game-symbol">🏁</span><span class="game-tag">AVAILABLE NOW</span></div>
+<div class="game-copy"><p class="eyebrow">SPEED & ACCURACY</p><h2>REDEEM RACE</h2><p>Jadilah peserta tercepat yang memasukkan redeem code dengan benar. Satu ronde, satu pemenang!</p><span class="game-link">MASUK KE GAME <b>↗</b></span></div>
+</a>
+<a class="game-card tts-card" href="/tts">
+<div class="game-art"><span class="game-symbol">▦</span><span class="game-tag soon">COMING SOON</span></div>
+<div class="game-copy"><p class="eyebrow">WORD PUZZLE</p><h2>OMOGEK TTS</h2><p>Uji pengetahuan dan kecepatanmu dengan mengisi papan Teka-Teki Silang bersama peserta lain.</p><span class="game-link">LIHAT TTS <b>↗</b></span></div>
+</a>
 </section>
-<section class="panel">
-  <p class="eyebrow">RACE HISTORY</p><h2>Pemenang Terbaru</h2><div id="winners" class="winners"><p class="muted">Belum ada pemenang.</p></div>
-</section>
-<details class="admin panel">
-<summary>Host / Admin Dashboard</summary>
-<div class="admin-login"><label>Password Admin<input id="adminPassword" type="password" placeholder="Masukkan password admin"></label><button id="adminLogin" class="secondary">Masuk Admin</button></div>
-<div id="adminArea" hidden>
-<form id="createRound" class="create-form">
-<label>Nama Game<input id="gameName" required placeholder="Contoh: Roblox / Minecraft / Game lain"></label>
-<label>Nama Ronde<input id="roundName" required placeholder="Contoh: Ronde 1"></label>
-<label>Redeem Code Rahasia<div class="admin-code-row"><div class="code-fields admin-code-fields" aria-label="Kode rahasia terdiri dari tiga bagian"><input name="secretCodePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode rahasia 1" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode rahasia 2" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode rahasia 3" required autocomplete="off" spellcheck="false"></div><button id="generateCode" class="secondary" type="button">↻ Generate Code</button></div></label>
-<button class="primary" type="submit">+ Buat Ronde</button>
-</form>
-<div id="adminRounds"></div>
-</div><p id="adminMessage" class="muted"></p>
-</details>
-<footer>REDEEM RACE · Fair play, fastest accepted submission wins.</footer>
+<section class="hub-note panel"><span class="note-icon">✦</span><div><strong>MAIN BARENG DI LIVE OMOGEK</strong><p class="muted">Ikuti instruksi host dan pastikan username game yang kamu masukkan sudah benar.</p></div></section>
+<footer>OMOGEK QUIZ HUB · PLAY FAIR, HAVE FUN</footer>
 </main>
-<div id="toast" role="status" aria-live="polite"></div>
-<script src="/app.js"></script>
 </body></html>
