@@ -25,6 +25,21 @@ function render(){
  if(!$("adminArea").hidden)renderAdmin();
 }
 document.addEventListener("input",e=>{
+ if(e.target.matches('.entry input[name="codePart"]')){
+  e.target.classList.remove("correct");
+  e.target.dataset.checkedValue="";
+  if(e.target.value.length===4){
+   const field=e.target;
+   const form=field.closest(".entry");
+   const fields=[...form.querySelectorAll('input[name="codePart"]')];
+   const index=fields.indexOf(field);
+   const value=field.value.toUpperCase();
+   field.value=value;
+   api("/api/check-code-part",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),index,value})})
+    .then(result=>{if(field.isConnected&&field.value.toUpperCase()===value){field.classList.toggle("correct",result.correct);field.dataset.checkedValue=value;}})
+    .catch(()=>{field.classList.remove("correct");});
+  }
+ }
  if(e.target.matches('.entry input[name="username"]'))participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value);
  if(e.target.matches('.entry input[name="codePart"]')&&e.target.value.length===4){
   const parts=[...e.target.closest(".code-fields").querySelectorAll('input[name="codePart"]')];
