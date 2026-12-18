@@ -78,3 +78,8 @@
  .tts-admin-row{grid-template-columns:1fr}
  .tts-hero{padding:28px 4px 20px}
 }
+
+/* TTS: warna hijau hanya untuk kata yang sudah lengkap dan benar */
+.tts-cell.word-correct{background:#1e7b4a;border:1px solid #51e394}
+.tts-cell.word-correct .tts-letter{color:#fff}
+.tts-cell:not(.word-correct) .tts-letter{color:#101a25}
