@@ -211,10 +211,13 @@
     input.disabled = true;
     $("playerName").value = username;
     localStorage.setItem("omogek_tts_username", username);
+    const controller = new AbortController();
+    const requestTimeout = setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch("/api/tts/fill", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({username,participantId,row,col,letter})
+        body:JSON.stringify({username,participantId,row,col,letter}),
+        signal: controller.signal
       });
       const data = await response.json();
       if (!response.ok) {
@@ -230,11 +233,14 @@
       input.value = "";
       showToast("Koneksi bermasalah. Silakan coba huruf ini lagi.", true);
     } finally {
+      clearTimeout(requestTimeout);
       pending.delete(key);
       if (state) updateBoard(state);
-      // Always release this input after the request, unless the round has been won.
+      // Never leave a cell locked after a failed or timed-out connection.
       input.disabled = !!(state && state.status === "claimed");
       if (state && state.status !== "claimed") input.focus();
+      // Re-sync the board after a failed request or reconnection.
+      refresh();
     }
   }
   $("resetBoard").addEventListener("click", async () => {
@@ -277,6 +283,12 @@
       sendHeartbeat();
       refreshOnlineCount();
     }
+  });
+  window.addEventListener("online", () => {
+    refreshFailures = 0;
+    refresh();
+    sendHeartbeat();
+    refreshOnlineCount();
   });
   refresh();
   sendHeartbeat();
