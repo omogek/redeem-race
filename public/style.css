@@ -7,3 +7,5 @@
 .redeemed-code{display:block;margin-top:5px;color:var(--lime);font:11px 'DM Mono',monospace;overflow-wrap:anywhere}
 
 .admin-code-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}.admin-code-row button{white-space:nowrap;padding:10px 12px}@media(max-width:600px){.admin-code-row{grid-template-columns:1fr}.admin-code-row button{width:100%}}
+
+.entry .code-fields input.correct{background:#153d2b;border:2px solid #36d879;color:#54ef91;box-shadow:0 0 0 2px #36d87922}.entry .code-fields input.correct:focus{border-color:#54ef91}
