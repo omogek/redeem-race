@@ -1,6 +1,237 @@
 <!doctype html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OMOGEK TTS · Segera Hadir</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><div class="brand"><a href="/" class="brand-link">OMOGEK <span>QUIZ HUB</span></a></div><div class="live">● TTS MODE</div></header>
-<main><section class="hero"><p class="eyebrow">WORD PUZZLE CHALLENGE</p><h1><span>OMOGEK</span> TTS</h1><p>Permainan Teka-Teki Silang untuk peserta TikTok Live.</p></section>
-<section class="panel tts-coming"><div class="tts-icon">▦</div><p class="eyebrow">COMING SOON</p><h2>TTS sedang disiapkan!</h2><p class="muted">Papan TTS bersama akan digunakan oleh semua peserta. Pemenang adalah peserta pertama yang berhasil mengisi seluruh jawaban dengan benar.</p><a class="primary hub-button" href="/">Kembali ke Quiz Hub</a></section>
-<footer>OMOGEK QUIZ HUB · TTS</footer></main></body></html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080b12">
+  <title>OMOGEK TTS · Crossword Challenge</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="tts-page">
+<header>
+  <div class="brand"><a href="/" class="brand-link">OMOGEK <span>QUIZ HUB</span></a></div>
+  <div class="live">● TTS MODE</div>
+</header>
+<main class="tts-main">
+  <a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a>
+  <section class="hero tts-hero">
+    <p class="eyebrow">WORD PUZZLE CHALLENGE</p>
+    <h1><span>OMOGEK</span> TTS</h1>
+    <p>Satu papan bersama. Isi kotak yang kosong dan jadilah yang pertama menyelesaikan semuanya!</p>
+  </section>
+
+  <section class="panel tts-player">
+    <div class="tts-player-top">
+      <div><p class="eyebrow">LIVE CROSSWORD</p><h2>Papan Teka-Teki Silang</h2></div>
+      <div class="tts-live-status" id="boardStatus">MENGHUBUNGKAN...</div>
+    </div>
+    <label class="tts-name-label" for="playerName">NAMA PESERTA</label>
+    <input id="playerName" maxlength="40" autocomplete="nickname" placeholder="Masukkan username kamu">
+    <div class="tts-progress-line">
+      <span id="progressText">0 / 0 kotak terisi</span>
+      <span id="progressPercent">0%</span>
+    </div>
+    <div class="tts-progress"><div id="progressBar"></div></div>
+    <div class="tts-grid-wrap"><div id="crossword" class="crossword" aria-label="Papan teka-teki silang"></div></div>
+    <p class="tts-hint">Ketik satu huruf pada kotak. Huruf yang benar akan langsung berubah hijau dan terlihat oleh semua peserta. Kotak yang sudah benar tidak bisa diubah.</p>
+    <div id="ttsWinner" class="tts-winner" hidden></div>
+  </section>
+
+  <section class="tts-clues">
+    <div class="panel"><p class="eyebrow">ACROSS</p><h2>Mendatar</h2><div id="acrossClues" class="clue-list"></div></div>
+    <div class="panel"><p class="eyebrow">DOWN</p><h2>Menurun</h2><div id="downClues" class="clue-list"></div></div>
+  </section>
+
+  <details class="panel tts-admin">
+    <summary>Panel Admin · Reset Papan</summary>
+    <p class="muted">Reset akan menghapus seluruh huruf yang sudah diisi dan membuka kembali papan untuk ronde berikutnya.</p>
+    <div class="tts-admin-row">
+      <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password">
+      <button id="resetBoard" class="secondary" type="button">RESET PAPAN TTS</button>
+    </div>
+  </details>
+  <footer>OMOGEK QUIZ HUB · TTS CHALLENGE</footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const grid = $("crossword");
+  const inputs = new Map();
+  const pending = new Set();
+  let state = null;
+  let toastTimer;
+  const showToast = (message, error=false) => {
+    const el = $("toast");
+    el.textContent = message;
+    el.classList.toggle("error", error);
+    el.style.display = "block";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.style.display = "none", 2400);
+  };
+  const getName = () => $("playerName").value.trim().slice(0,40);
+  const savedName = localStorage.getItem("omogek_tts_username");
+  if (savedName) $("playerName").value = savedName;
+  $("playerName").addEventListener("change", () => {
+    const name = getName();
+    if (name) localStorage.setItem("omogek_tts_username", name);
+  });
+
+  function buildGrid(data) {
+    const starts = new Map();
+    data.clues.forEach(c => starts.set(c.row + "," + c.col, c.number));
+    const cellSet = new Set(data.cells);
+    grid.style.gridTemplateColumns = "repeat(" + data.cols + ", minmax(0, 1fr))";
+    grid.replaceChildren();
+    inputs.clear();
+    for (let r=0; r<data.rows; r++) {
+      for (let c=0; c<data.cols; c++) {
+        const key = r + "," + c;
+        const box = document.createElement("div");
+        if (!cellSet.has(key)) {
+          box.className = "tts-block";
+        } else {
+          box.className = "tts-cell";
+          if (starts.has(key)) {
+            const num = document.createElement("span");
+            num.className = "tts-cell-number";
+            num.textContent = starts.get(key);
+            box.appendChild(num);
+          }
+          const input = document.createElement("input");
+          input.className = "tts-letter";
+          input.type = "text";
+          input.maxLength = 1;
+          input.autocomplete = "off";
+          input.autocapitalize = "characters";
+          input.spellcheck = false;
+          input.inputMode = "text";
+          input.setAttribute("aria-label", "Baris " + (r+1) + ", kolom " + (c+1));
+          input.dataset.key = key;
+          input.addEventListener("input", () => submitLetter(input, r, c));
+          box.appendChild(input);
+          inputs.set(key, input);
+        }
+        grid.appendChild(box);
+      }
+    }
+    renderClues(data.clues);
+    updateBoard(data);
+  }
+  function renderClues(clues) {
+    for (const direction of ["across","down"]) {
+      const target = $(direction === "across" ? "acrossClues" : "downClues");
+      target.replaceChildren();
+      clues.filter(c => c.direction === direction).sort((a,b)=>a.number-b.number).forEach(c => {
+        const item = document.createElement("div");
+        item.className = "clue-item";
+        const number = document.createElement("b");
+        number.textContent = c.number + ".";
+        const text = document.createElement("span");
+        text.textContent = c.clue;
+        const length = document.createElement("small");
+        length.textContent = c.length + " HURUF";
+        item.append(number,text,length);
+        target.appendChild(item);
+      });
+    }
+  }
+  function updateBoard(data) {
+    state = data;
+    for (const [key,input] of inputs) {
+      const value = data.letters && data.letters[key];
+      if (!pending.has(key)) input.value = value || "";
+      input.disabled = !!value || data.status === "claimed";
+      input.parentElement.classList.toggle("filled", !!value);
+    }
+    const filled = data.filled || 0;
+    const total = data.total || 0;
+    const pct = total ? Math.round(filled/total*100) : 0;
+    $("progressText").textContent = filled + " / " + total + " kotak terisi";
+    $("progressPercent").textContent = pct + "%";
+    $("progressBar").style.width = pct + "%";
+    $("boardStatus").textContent = data.status === "claimed" ? "PUZZLE SELESAI" : "● LIVE";
+    $("boardStatus").classList.toggle("finished", data.status === "claimed");
+    const winner = $("ttsWinner");
+    if (data.winner) {
+      winner.hidden = false;
+      winner.textContent = "🏆 PEMENANG: " + data.winner;
+    } else {
+      winner.hidden = true;
+      winner.textContent = "";
+    }
+  }
+  async function refresh() {
+    try {
+      const response = await fetch("/api/tts/state", {cache:"no-store"});
+      if (!response.ok) throw new Error("Gagal memuat papan.");
+      const data = await response.json();
+      if (!state || inputs.size === 0) buildGrid(data);
+      else updateBoard(data);
+    } catch (e) {
+      $("boardStatus").textContent = "KONEKSI TERPUTUS";
+      showToast(e.message || "Gagal memuat papan TTS.", true);
+    }
+  }
+  async function submitLetter(input, row, col) {
+    const letter = input.value.toUpperCase().replace(/[^A-Z]/g,"").slice(0,1);
+    input.value = letter;
+    if (!letter) return;
+    const username = getName();
+    if (!username) {
+      input.value = "";
+      $("playerName").focus();
+      showToast("Masukkan username terlebih dahulu.", true);
+      return;
+    }
+    if (state && state.status === "claimed") return;
+    const key = row + "," + col;
+    pending.add(key);
+    input.disabled = true;
+    $("playerName").value = username;
+    localStorage.setItem("omogek_tts_username", username);
+    try {
+      const response = await fetch("/api/tts/fill", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({username,row,col,letter})
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        input.value = "";
+        showToast(data.error || data.message || "Huruf belum tepat.", true);
+        if (data.cells) updateBoard(data);
+        else await refresh();
+      } else {
+        updateBoard(data);
+        showToast(data.won ? "Kamu memenangkan OMOGEK TTS!" : "Huruf benar!");
+      }
+    } catch (e) {
+      input.value = "";
+      showToast("Koneksi bermasalah. Coba lagi.", true);
+    } finally {
+      pending.delete(key);
+      if (state) updateBoard(state);
+    }
+  }
+  $("resetBoard").addEventListener("click", async () => {
+    const password = $("adminPassword").value;
+    if (!password) return showToast("Masukkan admin password.", true);
+    const button = $("resetBoard");
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/admin/tts/reset", {
+        method:"POST", headers:{"Content-Type":"application/json","x-admin-password":password}, body:"{}"
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Reset gagal.");
+      showToast(data.message || "Papan berhasil direset.");
+      await refresh();
+    } catch (e) { showToast(e.message, true); }
+    finally { button.disabled = false; }
+  });
+  refresh();
+  setInterval(refresh, 2200);
+})();
+</script>
+</body>
+</html>
