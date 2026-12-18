@@ -205,7 +205,10 @@ async function ensureTtsTable() {
         winner_at timestamptz,
         updated_at timestamptz not null default now()
       )`);
+      await pool.query("alter table public.tts_board add column if not exists layout_version integer not null default 1");
       await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
+      // Clear any answers entered on the previous, incorrect layout exactly once.
+      await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=2, updated_at=now() where id=1 and layout_version < 2");
     })();
   }
   return ttsTableReady;
