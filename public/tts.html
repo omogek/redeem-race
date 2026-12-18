@@ -141,7 +141,7 @@
     for (const [key,input] of inputs) {
       const value = data.letters && data.letters[key];
       if (!pending.has(key)) input.value = value || "";
-      input.disabled = !!value || data.status === "claimed";
+      input.disabled = !!value || data.status === "claimed" || pending.has(key);
       input.parentElement.classList.toggle("filled", !!value);
     }
     const filled = data.filled || 0;
