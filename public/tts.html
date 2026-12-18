@@ -33,7 +33,7 @@
     </div>
     <div class="tts-progress"><div id="progressBar"></div></div>
     <div class="tts-grid-wrap"><div id="crossword" class="crossword" aria-label="Papan teka-teki silang"></div></div>
-    <p class="tts-hint">Ketik satu huruf pada kotak. Huruf yang benar akan langsung berubah hijau dan terlihat oleh semua peserta. Kotak yang sudah benar tidak bisa diubah.</p>
+    <p class="tts-hint">Ketik satu huruf pada kotak. Jawaban dan progres hanya terlihat oleh masing-masing peserta. Satu kata akan berubah hijau setelah seluruh huruf dalam kata tersebut benar.</p>
     <div id="ttsWinner" class="tts-winner" hidden></div>
   </section>
 
@@ -60,6 +60,8 @@
   const inputs = new Map();
   const pending = new Set();
   let state = null;
+  let participantId = localStorage.getItem("omogek_tts_participant_id");
+  if (!participantId) { participantId = (crypto.randomUUID ? crypto.randomUUID() : "p" + Date.now() + Math.random().toString(36).slice(2)); localStorage.setItem("omogek_tts_participant_id", participantId); }
   let toastTimer;
   const showToast = (message, error=false) => {
     const el = $("toast");
@@ -141,8 +143,8 @@
     for (const [key,input] of inputs) {
       const value = data.letters && data.letters[key];
       if (!pending.has(key)) input.value = value || "";
-      input.disabled = !!value || data.status === "claimed" || pending.has(key);
-      input.parentElement.classList.toggle("filled", !!value);
+      input.disabled = data.status === "claimed" || pending.has(key);
+      input.parentElement.classList.toggle("word-correct", (data.completedCells || []).includes(key));
     }
     const filled = data.filled || 0;
     const total = data.total || 0;
@@ -163,7 +165,7 @@
   }
   async function refresh() {
     try {
-      const response = await fetch("/api/tts/state", {cache:"no-store"});
+      const response = await fetch("/api/tts/state?participantId=" + encodeURIComponent(participantId), {cache:"no-store"});
       if (!response.ok) throw new Error("Gagal memuat papan.");
       const data = await response.json();
       if (!state || inputs.size === 0) buildGrid(data);
@@ -193,17 +195,16 @@
     try {
       const response = await fetch("/api/tts/fill", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({username,row,col,letter})
+        body:JSON.stringify({username,participantId,row,col,letter})
       });
       const data = await response.json();
       if (!response.ok) {
         input.value = "";
-        showToast(data.error || data.message || "Huruf belum tepat.", true);
-        if (data.cells) updateBoard(data);
-        else await refresh();
+        showToast(data.error || data.message || "Gagal menyimpan jawaban.", true);
+        await refresh();
       } else {
         updateBoard(data);
-        showToast(data.won ? "Kamu memenangkan OMOGEK TTS!" : "Huruf benar!");
+        showToast(data.won ? "Kamu memenangkan OMOGEK TTS!" : "Jawaban tersimpan.");
       }
     } catch (e) {
       input.value = "";
