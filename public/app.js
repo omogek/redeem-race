@@ -68,10 +68,18 @@ async function loadAdminRounds(){
 }
 function renderAdmin(){
  $("adminRounds").innerHTML=adminRoundsCache.map(r=>
-  '<div class="admin-row"><div class="admin-round-info"><div><strong>'+esc(r.game_name)+' · '+esc(r.round_name)+'</strong> <small>('+esc(r.status)+')</small>'+(r.winner_username?' <small>· Pemenang: '+esc(r.winner_username)+'</small>':'')+'</div><div class="admin-secret">Kunci jawaban (CODE): <code>'+esc(String(r.code||"").toUpperCase())+'</code></div></div><div class="admin-actions">'+(r.status==="claimed"?'<strong>WINNER LOCKED</strong>':'<button class="secondary" data-action="'+(r.status==="open"?"close":"open")+'" data-id="'+r.id+'">'+(r.status==="open"?"Tutup":"Buka")+' ronde</button>')+'<button class="delete-round" data-delete-id="'+r.id+'">Hapus</button></div></div>'
+  '<div class="admin-row"><div class="admin-round-info"><div><strong>'+esc(r.game_name)+' · '+esc(r.round_name)+'</strong> <small>('+esc(r.status)+')</small>'+(r.winner_username?' <small>· Pemenang: '+esc(r.winner_username)+'</small>':'')+'</div><div class="admin-secret">Kunci jawaban (CODE): <code>'+esc(String(r.code||"").toUpperCase())+'</code> <button type="button" class="copy-code secondary" data-copy-code="'+r.id+'">COPY CODE</button></div></div><div class="admin-actions">'+(r.status==="claimed"?'<strong>WINNER LOCKED</strong>':'<button class="secondary" data-action="'+(r.status==="open"?"close":"open")+'" data-id="'+r.id+'">'+(r.status==="open"?"Tutup":"Buka")+' ronde</button>')+'<button class="delete-round" data-delete-id="'+r.id+'">Hapus</button></div></div>'
  ).join("")||'<p class="muted">Belum ada ronde.</p>';
 }
 $("adminRounds").onclick=async e=>{
+ const copy=e.target.closest("button[data-copy-code]");
+ if(copy){
+  const round=adminRoundsCache.find(r=>String(r.id)===copy.dataset.copyCode);
+  if(!round)return;
+  try{await navigator.clipboard.writeText(String(round.code||"").toUpperCase());toast("CODE berhasil disalin. Silakan paste ke Notepad.");}
+  catch(err){toast("Gagal menyalin CODE. Periksa izin clipboard browser.",true)}
+  return;
+ }
  const del=e.target.closest("button[data-delete-id]");
  if(del){
   const id=del.dataset.deleteId;
