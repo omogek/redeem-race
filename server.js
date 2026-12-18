@@ -206,30 +206,61 @@ async function ensureTtsTable() {
         updated_at timestamptz not null default now()
       )`);
       await pool.query("alter table public.tts_board add column if not exists layout_version integer not null default 1");
+      await pool.query(`create table if not exists public.tts_entries (
+        participant_id varchar(80) primary key,
+        username varchar(40) not null,
+        letters jsonb not null default '{}'::jsonb,
+        updated_at timestamptz not null default now()
+      )`);
       await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
-      // Clear any answers entered on the previous, incorrect layout exactly once.
       await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=2, updated_at=now() where id=1 and layout_version < 2");
     })();
   }
   return ttsTableReady;
 }
-function ttsPublicState(row) {
+function validParticipantId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
+}
+function ttsCompletedWords(letters) {
+  return TTS_ENTRIES.filter(entry => {
+    const dr = entry.direction === "down" ? 1 : 0;
+    const dc = entry.direction === "across" ? 1 : 0;
+    return [...entry.answer].every((ch, i) =>
+      letters[(entry.row + dr * i) + "," + (entry.col + dc * i)] === ch
+    );
+  }).map(entry => entry.number);
+}
+function ttsPublicState(row, letters = {}) {
+  const completedWords = ttsCompletedWords(letters);
+  const completedCells = new Set();
+  for (const entry of TTS_ENTRIES) {
+    if (!completedWords.includes(entry.number)) continue;
+    const dr = entry.direction === "down" ? 1 : 0;
+    const dc = entry.direction === "across" ? 1 : 0;
+    for (let i = 0; i < entry.answer.length; i++) {
+      completedCells.add((entry.row + dr * i) + "," + (entry.col + dc * i));
+    }
+  }
   return {
     rows: TTS_ROWS, cols: TTS_COLS, cells: Object.keys(TTS_CELLS),
-    letters: row.letters || {}, status: row.status,
-    winner: row.winner_username, winnerAt: row.winner_at,
-    total: Object.keys(TTS_CELLS).length,
-    filled: Object.keys(row.letters || {}).length,
+    letters, status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
+    total: Object.keys(TTS_CELLS).length, filled: Object.keys(letters).length,
+    completedWords, completedCells: [...completedCells],
     clues: TTS_ENTRIES.map(({number,direction,clue,row,col,answer}) => ({
       number, direction, clue, row, col, length: answer.length
     }))
   };
 }
-app.get("/api/tts/state", async (_req, res) => {
+app.get("/api/tts/state", async (req, res) => {
+  const participantId = req.query.participantId;
+  if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
   try {
     await ensureTtsTable();
-    const { rows } = await pool.query("select letters, status, winner_username, winner_at from public.tts_board where id=1");
-    res.json(ttsPublicState(rows[0]));
+    const [boardResult, entryResult] = await Promise.all([
+      pool.query("select status, winner_username, winner_at from public.tts_board where id=1"),
+      pool.query("select letters from public.tts_entries where participant_id=$1", [participantId])
+    ]);
+    res.json(ttsPublicState(boardResult.rows[0], entryResult.rows[0]?.letters || {}));
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Gagal memuat papan TTS." });
@@ -237,11 +268,12 @@ app.get("/api/tts/state", async (_req, res) => {
 });
 app.post("/api/tts/fill", async (req, res) => {
   const username = cleanText(req.body.username, 40);
+  const participantId = req.body.participantId;
   const row = Number(req.body.row);
   const col = Number(req.body.col);
   const letter = cleanText(req.body.letter, 1).toUpperCase();
-  if (!username || !Number.isInteger(row) || !Number.isInteger(col) || !/^[A-Z]$/.test(letter))
-    return res.status(400).json({ error: "Nama peserta dan satu huruf wajib diisi." });
+  if (!username || !validParticipantId(participantId) || !Number.isInteger(row) || !Number.isInteger(col) || !/^[A-Z]$/.test(letter))
+    return res.status(400).json({ error: "Nama peserta, ID peserta, dan satu huruf wajib diisi." });
   const key = row + "," + col;
   if (!Object.prototype.hasOwnProperty.call(TTS_CELLS, key))
     return res.status(400).json({ error: "Kotak tidak valid." });
@@ -249,29 +281,38 @@ app.post("/api/tts/fill", async (req, res) => {
   try {
     await ensureTtsTable();
     await client.query("begin");
-    const found = await client.query("select letters, status, winner_username, winner_at from public.tts_board where id=1 for update");
+    const found = await client.query("select status, winner_username, winner_at from public.tts_board where id=1 for update");
     const board = found.rows[0];
     if (board.status === "claimed") {
       await client.query("commit");
-      return res.status(409).json({ ...ttsPublicState(board), message: "TTS sudah diselesaikan." });
+      const own = await client.query("select letters from public.tts_entries where participant_id=$1", [participantId]);
+      return res.status(409).json({ ...ttsPublicState(board, own.rows[0]?.letters || {}), message: "TTS sudah diselesaikan." });
     }
-    if (board.letters && board.letters[key]) {
-      await client.query("commit");
-      return res.status(409).json({ ...ttsPublicState(board), message: "Kotak ini sudah terisi." });
-    }
-    if (TTS_CELLS[key] !== letter) {
-      await client.query("commit");
-      return res.status(400).json({ error: "Huruf belum tepat." });
-    }
-    const letters = { ...(board.letters || {}), [key]: letter };
-    const completed = Object.keys(letters).length === Object.keys(TTS_CELLS).length;
-    const updated = await client.query(
-      "update public.tts_board set letters=$1::jsonb, status=$2, winner_username=$3, winner_at=$4, updated_at=now() where id=1 returning letters, status, winner_username, winner_at",
-      [JSON.stringify(letters), completed ? "claimed" : "open", completed ? username : null, completed ? new Date() : null]
+    const own = await client.query("select letters from public.tts_entries where participant_id=$1 for update", [participantId]);
+    const letters = { ...(own.rows[0]?.letters || {}), [key]: letter };
+    const completedWords = ttsCompletedWords(letters);
+    const completed = completedWords.length === TTS_ENTRIES.length;
+    await client.query(
+      `insert into public.tts_entries (participant_id, username, letters, updated_at)
+       values ($1,$2,$3::jsonb,now())
+       on conflict (participant_id) do update set username=excluded.username, letters=excluded.letters, updated_at=now()`,
+      [participantId, username, JSON.stringify(letters)]
     );
+    let finalBoard = board;
+    if (completed) {
+      const winnerUpdate = await client.query(
+        "update public.tts_board set status='claimed', winner_username=$1, winner_at=now(), updated_at=now() where id=1 and status='open' returning status, winner_username, winner_at",
+        [username]
+      );
+      if (winnerUpdate.rowCount) finalBoard = winnerUpdate.rows[0];
+      else {
+        const latest = await client.query("select status, winner_username, winner_at from public.tts_board where id=1");
+        finalBoard = latest.rows[0];
+      }
+    }
     await client.query("commit");
-    const state = ttsPublicState(updated.rows[0]);
-    return res.json({ ...state, won: completed, message: completed ? "Selamat! Kamu menyelesaikan TTS lebih dulu!" : "Benar!" });
+    const state = ttsPublicState(finalBoard, letters);
+    return res.json({ ...state, won: completed && finalBoard.winner_username === username, message: completed ? "Selamat! Kamu menyelesaikan seluruh TTS!" : "Jawaban tersimpan." });
   } catch (e) {
     await client.query("rollback");
     console.error(e);
@@ -283,10 +324,14 @@ app.post("/api/tts/fill", async (req, res) => {
 app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
   try {
     await ensureTtsTable();
+    await pool.query("begin");
+    await pool.query("delete from public.tts_entries");
     await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, updated_at=now() where id=1");
+    await pool.query("commit");
     res.json({ ok: true, message: "Papan TTS berhasil direset." });
   } catch (e) {
     console.error(e);
+    try { await pool.query("rollback"); } catch (_) {}
     res.status(500).json({ error: "Gagal mereset papan TTS." });
   }
 });
