@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMOGEK · Redeem Race</title><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="brand"><a href="/" class="brand-link">OMOGEK <span>QUIZ HUB</span></a></div><div class="live">● REDEEM RACE</div></header>
+<main>
+<section class="hero"><p class="eyebrow">TIKTOK LIVE MINI EVENT</p><h1><span>REDEEM</span> RACE</h1><p>Masukkan username game dan redeem code untuk memenangkan ronde.</p><a class="hub-back" href="/">← Kembali ke Quiz Hub</a></section>
+<section class="panel">
+  <div class="section-head"><div><p class="eyebrow">ACTIVE CHALLENGE</p><h2>Daftar Ronde</h2></div><button id="refreshBtn" class="secondary">↻ Refresh</button></div>
+  <div id="rounds" class="rounds"><p class="muted">Memuat ronde...</p></div>
+</section>
+<section class="panel">
+  <p class="eyebrow">RACE HISTORY</p><h2>Pemenang Terbaru</h2><div id="winners" class="winners"><p class="muted">Belum ada pemenang.</p></div>
+</section>
+<details class="admin panel" id="admin">
+<summary>Host / Admin Dashboard</summary>
+<div class="admin-login"><label>Password Admin<input id="adminPassword" type="password" placeholder="Masukkan password admin"></label><button id="adminLogin" class="secondary">Masuk Admin</button></div>
+<div id="adminArea" hidden>
+<form id="createRound" class="create-form">
+<label>Nama Game<input id="gameName" required placeholder="Contoh: Roblox / Minecraft / Game lain"></label>
+<label>Nama Ronde<input id="roundName" required placeholder="Contoh: Ronde 1"></label>
+<label>Redeem Code Rahasia<div class="admin-code-row"><div class="code-fields admin-code-fields" aria-label="Kode rahasia terdiri dari tiga bagian"><input name="secretCodePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode rahasia 1" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode rahasia 2" required autocomplete="off" spellcheck="false"><input name="secretCodePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode rahasia 3" required autocomplete="off" spellcheck="false"></div><button id="generateCode" class="secondary" type="button">↻ Generate Code</button></div></label>
+<button class="primary" type="submit">+ Buat Ronde</button>
+</form>
+<div id="adminRounds"></div>
+</div><p id="adminMessage" class="muted"></p>
+</details>
+<footer>OMOGEK QUIZ HUB · REDEEM RACE</footer>
+</main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body></html>
