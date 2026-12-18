@@ -50,6 +50,32 @@ app.get("/api/state", async (_req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat data." }); }
 });
 
+const partCheckAttempts = new Map();
+app.post("/api/check-code-part", async (req, res) => {
+  const roundId = Number(req.body.roundId);
+  const index = Number(req.body.index);
+  const value = cleanText(req.body.value, 4).toUpperCase();
+  if (!Number.isSafeInteger(roundId) || ![0,1,2].includes(index) || !/^[A-Z0-9]{4}$/.test(value))
+    return res.status(400).json({ correct: false });
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const key = ip + ":" + roundId;
+  const now = Date.now();
+  const entry = partCheckAttempts.get(key) || { count: 0, start: now };
+  if (now - entry.start > 60000) { entry.count = 0; entry.start = now; }
+  entry.count++;
+  partCheckAttempts.set(key, entry);
+  if (entry.count > 30) return res.status(429).json({ correct: false, limited: true });
+  try {
+    const { rows } = await pool.query("select code, status from rounds where id=$1", [roundId]);
+    if (!rows.length || rows[0].status !== "open") return res.status(409).json({ correct: false });
+    const parts = String(rows[0].code || "").toUpperCase().split("-");
+    return res.json({ correct: parts.length === 3 && parts[index] === value });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ correct: false });
+  }
+});
+
 app.post("/api/submit", async (req, res) => {
   const username = cleanText(req.body.username, 40);
   const code = cleanText(req.body.code, 120);
