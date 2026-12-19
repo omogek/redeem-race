@@ -9,6 +9,8 @@
 <style>
 .tts-self-reset-row{display:flex;justify-content:flex-end;margin:10px 0 4px}
 #resetMyAnswers{font-size:12px;padding:9px 14px}
+.tts-winner.reward-claimed{border-color:#e2a83b;background:linear-gradient(135deg,#33240d,#211a10);color:#ffd36a;letter-spacing:.5px;text-transform:uppercase}
+.tts-winner.winner-self{border-color:#51e394;background:linear-gradient(135deg,#123b2a,#17251d);color:#8df0b5}
 </style>
 </head>
 <body class="tts-page">
@@ -168,9 +170,15 @@
     const winner = $("ttsWinner");
     if (data.winner) {
       winner.hidden = false;
-      winner.textContent = "🏆 PEMENANG: " + data.winner;
+      const isWinner = getName().toLowerCase() === String(data.winner).trim().toLowerCase();
+      winner.classList.toggle("winner-self", isWinner);
+      winner.classList.toggle("reward-claimed", !isWinner);
+      winner.textContent = isWinner
+        ? "🏆 SELAMAT! KAMU PEMENANG OMOGEK TTS!"
+        : "🔒 REWARD SUDAH DI-CLAIM! Pemenang: " + data.winner;
     } else {
       winner.hidden = true;
+      winner.classList.remove("winner-self", "reward-claimed");
       winner.textContent = "";
     }
   }
