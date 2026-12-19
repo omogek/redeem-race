@@ -167,6 +167,7 @@
     $("progressBar").style.width = pct + "%";
     $("boardStatus").textContent = data.status === "claimed" ? "PUZZLE SELESAI" : "● LIVE";
     $("boardStatus").classList.toggle("finished", data.status === "claimed");
+    $("resetMyAnswers").disabled = data.status === "claimed";
     const winner = $("ttsWinner");
     if (data.winner) {
       winner.hidden = false;
