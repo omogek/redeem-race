@@ -155,7 +155,6 @@
       const value = data.letters && data.letters[key];
       if (!pending.has(key)) input.value = value || "";
       input.disabled = data.status === "claimed" || pending.has(key);
-      input.parentElement.classList.toggle("word-correct", (data.completedCells || []).includes(key));
     }
     const filled = data.filled || 0;
     const total = data.total || 0;
@@ -185,7 +184,7 @@
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       refreshFailures = 0;
-      if (!state || inputs.size === 0) buildGrid(data);
+      if (!state || inputs.size === 0 || state.layoutVersion !== data.layoutVersion) buildGrid(data);
       else updateBoard(data);
     } catch (e) {
       refreshFailures++;
