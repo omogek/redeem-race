@@ -118,3 +118,8 @@ header .brand .brand-gek,
 header .brand .brand-quiz,
 .hub-hero h1 .title-gek,
 .hub-hero h1 .title-quiz{color:#f5f7fb!important}
+
+
+/* TTS: seluruh papan menjadi hijau hanya setelah puzzle selesai */
+.tts-cell.puzzle-complete{background:#1e7b4a!important;border:1px solid #51e394!important}
+.tts-cell.puzzle-complete .tts-letter{color:#fff!important}
