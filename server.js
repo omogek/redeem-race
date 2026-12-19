@@ -10,7 +10,13 @@ app.use(express.static(path.join(__dirname, "public")));
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes("localhost")
-    ? { rejectUnauthorized: false } : false
+    ? { rejectUnauthorized: false } : false,
+  // Keep each serverless instance's database footprint small and fail fast
+  // rather than allowing requests to hang while waiting for a connection.
+  max: 2,
+  idleTimeoutMillis: 10000,
+  connectionTimeoutMillis: 5000,
+  keepAlive: true
 });
 const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
@@ -269,13 +275,24 @@ function ttsPublicState(row, letters = {}) {
     }))
   };
 }
-// Lightweight TTS presence: count unique browser participants active in the last 45 seconds.
+// Lightweight TTS presence. Cache schema setup per warm serverless instance;
+// table/index DDL must not run on every heartbeat or online-count request.
+let ttsPresenceReady;
 async function ensureTtsPresenceTable() {
-  await pool.query(`create table if not exists public.tts_presence (
-    participant_id varchar(80) primary key,
-    last_seen timestamptz not null default now()
-  )`);
-  await pool.query("create index if not exists tts_presence_last_seen_idx on public.tts_presence (last_seen)");
+  if (!ttsPresenceReady) {
+    ttsPresenceReady = (async () => {
+      await pool.query(`create table if not exists public.tts_presence (
+        participant_id varchar(80) primary key,
+        last_seen timestamptz not null default now()
+      )`);
+      await pool.query("create index if not exists tts_presence_last_seen_idx on public.tts_presence (last_seen)");
+    })().catch(error => {
+      ttsPresenceReady = null;
+      console.error("TTS_PRESENCE_INIT_ERROR", error);
+      throw error;
+    });
+  }
+  return ttsPresenceReady;
 }
 app.post("/api/tts/heartbeat", async (req, res) => {
   const participantId = req.body.participantId;
@@ -286,7 +303,8 @@ app.post("/api/tts/heartbeat", async (req, res) => {
       "insert into public.tts_presence (participant_id,last_seen) values ($1,now()) on conflict (participant_id) do update set last_seen=now()",
       [participantId]
     );
-    await pool.query("delete from public.tts_presence where last_seen < now() - interval '45 seconds'");
+    // Stale presence rows are ignored by the time-windowed count; avoid a DELETE
+    // on every heartbeat, which adds write load during a live quiz.
     res.json({ ok: true });
   } catch (e) {
     console.error(e);
@@ -296,7 +314,6 @@ app.post("/api/tts/heartbeat", async (req, res) => {
 app.get("/api/tts/online", async (_req, res) => {
   try {
     await ensureTtsPresenceTable();
-    await pool.query("delete from public.tts_presence where last_seen < now() - interval '45 seconds'");
     const { rows } = await pool.query("select count(*)::int as count from public.tts_presence where last_seen >= now() - interval '45 seconds'");
     res.json({ count: rows[0].count });
   } catch (e) {
@@ -331,8 +348,10 @@ app.post("/api/tts/fill", async (req, res) => {
   const key = row + "," + col;
   if (!Object.prototype.hasOwnProperty.call(TTS_CELLS, key))
     return res.status(400).json({ error: "Kotak tidak valid." });
-  const client = await pool.connect();
+  let client;
   try {
+    // Acquire inside try so pool timeouts are returned as a controlled API error.
+    client = await pool.connect();
     await ensureTtsTable();
     await client.query("begin");
     const found = await client.query("select status, winner_username, winner_at from public.tts_board where id=1 for update");
@@ -372,7 +391,7 @@ app.post("/api/tts/fill", async (req, res) => {
     console.error(e);
     res.status(500).json({ error: "Gagal menyimpan jawaban." });
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 app.post("/api/tts/reset-self", async (req, res) => {
