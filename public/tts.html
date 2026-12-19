@@ -247,8 +247,12 @@
     // Prevent overlapping polls when a request takes longer than the polling interval.
     if (refreshInFlight) return;
     refreshInFlight = true;
+    const controller = new AbortController();
+    const requestTimeout = setTimeout(() => controller.abort(), 8000);
     try {
-      const response = await fetch("/api/tts/state?participantId=" + encodeURIComponent(participantId), {cache:"no-store"});
+      const response = await fetch("/api/tts/state?participantId=" + encodeURIComponent(participantId), {
+        cache:"no-store", signal:controller.signal
+      });
       if (!response.ok) throw new Error("HTTP " + response.status);
       const data = await response.json();
       refreshFailures = 0;
@@ -263,6 +267,7 @@
       }
       console.warn("TTS state refresh failed (" + refreshFailures + "):", e);
     } finally {
+      clearTimeout(requestTimeout);
       refreshInFlight = false;
     }
   }
@@ -413,9 +418,10 @@
   refresh();
   sendHeartbeat();
   refreshOnlineCount();
-  setInterval(refresh, 2200);
-  setInterval(sendHeartbeat, 15000);
-  setInterval(refreshOnlineCount, 15000);
+  // Poll less aggressively; pause board polling while the tab is in the background.
+  setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 5000);
+  setInterval(sendHeartbeat, 20000);
+  setInterval(refreshOnlineCount, 20000);
 })();
 </script>
 </body>
