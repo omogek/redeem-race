@@ -234,7 +234,7 @@
       winner.classList.toggle("reward-claimed", !isWinner);
       winner.textContent = isWinner
         ? "🏆 SELAMAT! KAMU PEMENANG OMOGEK TTS!"
-        : "🔒 REWARD SUDAH DI-CLAIM! Pemenang: " + data.winner;
+        : "🏆 PEMENANG KUIS TTS ADALAH " + data.winner.toUpperCase() + " — REWARD SUDAH DI-CLAIM!";
     } else {
       winner.hidden = true;
       winner.classList.remove("winner-self", "reward-claimed");
