@@ -167,20 +167,21 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 });
 
 
-// OMOGEK TTS: one shared crossword board for every participant.
-// Layout follows the user's supplied crossword image exactly (10 rows x 9 columns).
+// OMOGEK TTS: puzzle round 2, based on the layout supplied by the user (8 rows x 12 columns).
 const TTS_ENTRIES = [
-  { number: 1, direction: "down", clue: "Bokem Omogek", answer: "NADA", row: 0, col: 5 },
-  { number: 2, direction: "down", clue: "Item Peta Hotel Level 5 & 6", answer: "KOREK", row: 2, col: 1 },
-  { number: 3, direction: "down", clue: "Tidak Jago", answer: "NUBE", row: 2, col: 3 },
-  { number: 4, direction: "across", clue: "Item Peta Hotel", answer: "OFUDA", row: 3, col: 1 },
-  { number: 5, direction: "across", clue: "Opah Mode Impossible", answer: "LEGEND", row: 5, col: 0 },
-  { number: 6, direction: "down", clue: "Item Peta Chapter 2", answer: "DECOY", row: 5, col: 5 },
-  { number: 7, direction: "down", clue: "Moderator Omogek", answer: "MILO", row: 5, col: 7 },
-  { number: 8, direction: "across", clue: "Lobby Opah", answer: "MOTOR", row: 8, col: 4 }
+  { number: 1, direction: "across", clue: "Dapur Opah", answer: "BANJIR", row: 0, col: 1 },
+  { number: 2, direction: "down", clue: "Item Peta School", answer: "AMULET", row: 0, col: 2 },
+  { number: 3, direction: "across", clue: "Dalgona", answer: "HIU", row: 2, col: 0 },
+  { number: 4, direction: "down", clue: "Kata Yg Sering Diucap Omogek", answer: "ADUHAI", row: 2, col: 5 },
+  { number: 5, direction: "across", clue: "Kunci Opah", answer: "LACI", row: 3, col: 7 },
+  { number: 5, direction: "down", clue: "Item Peta Hotel", answer: "LILIN", row: 3, col: 7 },
+  { number: 6, direction: "down", clue: "Bokem Omogek", answer: "CHRIS", row: 3, col: 9 },
+  { number: 7, direction: "across", clue: "Mode Opah", answer: "KENDURI", row: 4, col: 1 },
+  { number: 8, direction: "across", clue: "Class Malam Sama Opah", answer: "IPING", row: 6, col: 7 },
+  { number: 9, direction: "across", clue: "99 Malam di Hutan", answer: "ALIEN", row: 7, col: 3 }
 ];
-const TTS_ROWS = 10;
-const TTS_COLS = 9;
+const TTS_ROWS = 8;
+const TTS_COLS = 12;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
@@ -212,8 +213,20 @@ async function ensureTtsTable() {
         letters jsonb not null default '{}'::jsonb,
         updated_at timestamptz not null default now()
       )`);
+      await pool.query(`create table if not exists public.tts_winners (
+        id bigserial primary key,
+        username varchar(40) not null,
+        winner_at timestamptz not null,
+        puzzle_version integer not null
+      )`);
       await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
-      await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=2, updated_at=now() where id=1 and layout_version < 2");
+      // Archive the previous winner before starting the new puzzle; preserve the winner history.
+      await pool.query(`insert into public.tts_winners (username, winner_at, puzzle_version)
+        select winner_username, coalesce(winner_at, now()), layout_version
+        from public.tts_board
+        where id=1 and layout_version < 3 and status='claimed' and winner_username is not null`);
+      await pool.query("delete from public.tts_entries where exists (select 1 from public.tts_board where id=1 and layout_version < 3)");
+      await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=3, updated_at=now() where id=1 and layout_version < 3");
     })().catch(error => {
       // Allow a later request to retry schema initialization after a transient failure.
       ttsTableReady = null;
@@ -247,7 +260,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 3, cells: Object.keys(TTS_CELLS),
     letters, status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length, filled: Object.keys(letters).length,
     completedWords, completedCells: [...completedCells],
@@ -298,7 +311,7 @@ app.get("/api/tts/state", async (req, res) => {
   try {
     await ensureTtsTable();
     const [boardResult, entryResult] = await Promise.all([
-      pool.query("select status, winner_username, winner_at from public.tts_board where id=1"),
+      pool.query("select status, winner_username, winner_at, layout_version from public.tts_board where id=1"),
       pool.query("select letters from public.tts_entries where participant_id=$1", [participantId])
     ]);
     res.json(ttsPublicState(boardResult.rows[0], entryResult.rows[0]?.letters || {}));
