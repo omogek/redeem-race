@@ -43,7 +43,7 @@
     </div>
     <div class="tts-progress"><div id="progressBar"></div></div>
     <div class="tts-grid-wrap"><div id="crossword" class="crossword" aria-label="Papan teka-teki silang"></div></div>
-    <p class="tts-hint">Ketik satu huruf pada kotak. Jawaban dan progres hanya terlihat oleh masing-masing peserta. Satu kata akan berubah hijau setelah seluruh huruf dalam kata tersebut benar.</p>
+    <p class="tts-hint">Ketik satu huruf pada kotak dan kursor otomatis berpindah ke kotak berikutnya. Jawaban dan progres hanya terlihat oleh masing-masing peserta. Setelah seluruh TTS berhasil diselesaikan, seluruh papan akan berubah hijau.</p>
     <div id="ttsWinner" class="tts-winner" hidden></div>
   </section>
 
@@ -155,6 +155,7 @@
       const value = data.letters && data.letters[key];
       if (!pending.has(key)) input.value = value || "";
       input.disabled = data.status === "claimed" || pending.has(key);
+      input.parentElement.classList.toggle("puzzle-complete", data.status === "claimed");
     }
     const filled = data.filled || 0;
     const total = data.total || 0;
@@ -217,6 +218,7 @@
     localStorage.setItem("omogek_tts_username", username);
     const controller = new AbortController();
     const requestTimeout = setTimeout(() => controller.abort(), 10000);
+    let savedSuccessfully = false;
     try {
       const response = await fetch("/api/tts/fill", {
         method:"POST", headers:{"Content-Type":"application/json"},
@@ -230,6 +232,7 @@
         // Do not wait for the background refresh before unlocking this cell.
         refresh();
       } else {
+        savedSuccessfully = true;
         updateBoard(data);
         showToast(data.won ? "Kamu memenangkan OMOGEK TTS!" : "Jawaban tersimpan.");
       }
@@ -242,7 +245,15 @@
       if (state) updateBoard(state);
       // Never leave a cell locked after a failed or timed-out connection.
       input.disabled = !!(state && state.status === "claimed");
-      if (state && state.status !== "claimed") input.focus();
+      if (savedSuccessfully && state && state.status !== "claimed") {
+        const orderedInputs = [...inputs.values()];
+        const currentIndex = orderedInputs.indexOf(input);
+        const nextInput = currentIndex >= 0 ? orderedInputs[currentIndex + 1] : null;
+        if (nextInput && !nextInput.disabled) nextInput.focus();
+        else if (!nextInput) input.blur();
+      } else if (state && state.status !== "claimed") {
+        input.focus();
+      }
       // Re-sync the board after a failed request or reconnection.
       refresh();
     }
