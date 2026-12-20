@@ -105,6 +105,7 @@
     const starts = new Map();
     data.clues.forEach(c => starts.set(c.row + "," + c.col, c.number));
     const cellSet = new Set(data.cells);
+    const fixedCells = new Set(data.fixedCells || []);
     grid.style.gridTemplateColumns = "repeat(" + data.cols + ", minmax(0, 1fr))";
     grid.replaceChildren();
     inputs.clear();
@@ -115,7 +116,7 @@
         if (!cellSet.has(key)) {
           box.className = "tts-block";
         } else {
-          box.className = "tts-cell";
+          box.className = "tts-cell" + (fixedCells.has(key) ? " tts-given-cell" : "");
           if (starts.has(key)) {
             const num = document.createElement("span");
             num.className = "tts-cell-number";
@@ -132,10 +133,15 @@
           input.inputMode = "text";
           input.setAttribute("aria-label", "Baris " + (r+1) + ", kolom " + (c+1));
           input.dataset.key = key;
-          input.addEventListener("focus", () => input.select());
-          input.addEventListener("pointerdown", () => selectCell(key, true));
-          input.addEventListener("keydown", (event) => handleGridKeydown(event, key));
-          input.addEventListener("input", () => submitLetter(input, r, c));
+          input.addEventListener("focus", () => { if (!fixedCells.has(key)) input.select(); });
+          if (!fixedCells.has(key)) {
+            input.addEventListener("pointerdown", () => selectCell(key, true));
+            input.addEventListener("keydown", (event) => handleGridKeydown(event, key));
+            input.addEventListener("input", () => submitLetter(input, r, c));
+          } else {
+            input.readOnly = true;
+            input.tabIndex = -1;
+          }
           box.appendChild(input);
           inputs.set(key, input);
         }
@@ -213,7 +219,8 @@
     for (const [key,input] of inputs) {
       const value = data.letters && data.letters[key];
       if (!pending.has(key)) input.value = value || "";
-      input.disabled = data.status === "claimed" || pending.has(key);
+      input.disabled = data.status === "claimed" || pending.has(key) || (data.fixedCells || []).includes(key);
+      input.parentElement.classList.toggle("given-answer", (data.fixedCells || []).includes(key));
       input.parentElement.classList.toggle("puzzle-complete", data.status === "claimed");
     }
     const filled = data.filled || 0;
