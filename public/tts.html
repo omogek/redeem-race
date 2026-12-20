@@ -135,7 +135,7 @@
           input.inputMode = "text";
           input.setAttribute("aria-label", "Baris " + (r+1) + ", kolom " + (c+1));
           input.dataset.key = key;
-          input.addEventListener("focus", () => { if (!fixedCells.has(key)) input.select(); });
+          input.addEventListener("focus", () => { if (!fixedCells.has(key)) { selectCell(key, false); input.select(); } });
           if (!fixedCells.has(key)) {
             input.addEventListener("pointerdown", () => selectCell(key, true));
             input.addEventListener("keydown", (event) => handleGridKeydown(event, key));
@@ -183,20 +183,35 @@
       input.parentElement.classList.toggle("active-letter", key === activeCellKey);
     }
   }
-  function handleGridKeydown(event, key) {
-    if (!activeEntry || !["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
-    event.preventDefault();
-    const dr = activeEntry.direction === "down" ? 1 : 0;
-    const dc = activeEntry.direction === "across" ? 1 : 0;
-    const [r,c] = key.split(",").map(Number);
-    const backwards = event.key === "ArrowLeft" || event.key === "ArrowUp";
-    const nextKey = (r + (backwards ? -dr : dr)) + "," + (c + (backwards ? -dc : dc));
-    const next = inputs.get(nextKey);
-    if (next && !next.disabled) {
-      activeCellKey = nextKey;
-      paintActivePath();
-      next.focus();
+  function focusEntryCell(entry, currentKey, stepDirection = 1) {
+    if (!entry) return false;
+    const dr = entry.direction === "down" ? 1 : 0;
+    const dc = entry.direction === "across" ? 1 : 0;
+    const [row, col] = currentKey.split(",").map(Number);
+    const currentIndex = entry.direction === "down" ? row - entry.row : col - entry.col;
+    for (let i = currentIndex + stepDirection; i >= 0 && i < entry.length; i += stepDirection) {
+      const key = (entry.row + dr * i) + "," + (entry.col + dc * i);
+      const candidate = inputs.get(key);
+      if (candidate && !candidate.disabled && !pending.has(key)) {
+        activeEntry = entry;
+        activeCellKey = key;
+        paintActivePath();
+        candidate.focus();
+        return true;
+      }
     }
+    return false;
+  }
+  function handleGridKeydown(event, key) {
+    if (!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(event.key)) return;
+    const choices = cellEntries.get(key) || [];
+    if (!choices.length) return;
+    const wanted = (event.key === "ArrowUp" || event.key === "ArrowDown") ? "down" : "across";
+    const entry = choices.find(item => item.direction === wanted) ||
+      choices.find(item => item.direction === activeEntry?.direction) || choices[0];
+    event.preventDefault();
+    const backwards = event.key === "ArrowLeft" || event.key === "ArrowUp";
+    focusEntryCell(entry, key, backwards ? -1 : 1);
   }
   function renderClues(clues) {
     for (const direction of ["across","down"]) {
@@ -327,36 +342,9 @@
       // Never leave a cell locked after a failed or timed-out connection.
       input.disabled = !!(state && state.status === "claimed");
       if (savedSuccessfully && state && state.status !== "claimed") {
-        const entry = activeEntry || (cellEntries.get(key) || [])[0];
-        if (entry) {
-          const dr = entry.direction === "down" ? 1 : 0;
-          const dc = entry.direction === "across" ? 1 : 0;
-          let nextInput = null;
-          let nextKey = null;
-          let step = 1;
-          while (step < entry.length) {
-            const nextRow = entry.row + dr * step;
-            const nextCol = entry.col + dc * step;
-            const candidateKey = nextRow + "," + nextCol;
-            const candidate = inputs.get(candidateKey);
-            if (candidate && !candidate.disabled) {
-              nextInput = candidate;
-              nextKey = candidateKey;
-              break;
-            }
-            step++;
-          }
-          if (nextInput) {
-            activeEntry = entry;
-            activeCellKey = nextKey;
-            paintActivePath();
-            nextInput.focus();
-          } else {
-            input.blur();
-          }
-        } else {
-          input.blur();
-        }
+        const choices = cellEntries.get(key) || [];
+        const entry = choices.find(item => item.direction === activeEntry?.direction) || choices[0];
+        if (!focusEntryCell(entry, key, 1)) input.blur();
       } else if (state && state.status !== "claimed") {
         input.focus();
       }
