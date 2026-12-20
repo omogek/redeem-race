@@ -186,6 +186,12 @@ const TTS_ENTRIES = [
   { number: 6, direction: "down", clue: "Level 8 Peta School", answer: "JAMUR", row: 5, col: 7 },
   { number: 7, direction: "down", clue: "Kartu yg dihilangkan dari Chapter 2", answer: "KOREK", row: 5, col: 10 }
 ];
+const TTS_GIVEN = (() => {
+  const given = {};
+  const entry = TTS_ENTRIES.find(item => item.number === 8 && item.direction === "across");
+  for (let i = 0; i < entry.answer.length; i++) given[entry.row + "," + (entry.col + i)] = entry.answer[i];
+  return given;
+})();
 const TTS_ROWS = 10;
 const TTS_COLS = 13;
 const TTS_CELLS = (() => {
@@ -268,11 +274,12 @@ function validParticipantId(value) {
   return typeof value === "string" && /^[a-zA-Z0-9_-]{16,80}$/.test(value);
 }
 function ttsCompletedWords(letters) {
+  const allLetters = { ...TTS_GIVEN, ...letters };
   return TTS_ENTRIES.filter(entry => {
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     return [...entry.answer].every((ch, i) =>
-      letters[(entry.row + dr * i) + "," + (entry.col + dc * i)] === ch
+      allLetters[(entry.row + dr * i) + "," + (entry.col + dc * i)] === ch
     );
   }).map(entry => entry.number);
 }
@@ -289,8 +296,8 @@ function ttsPublicState(row, letters = {}) {
   }
   return {
     rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 4, cells: Object.keys(TTS_CELLS),
-    letters, status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
-    total: Object.keys(TTS_CELLS).length, filled: Object.keys(letters).length,
+    letters: { ...TTS_GIVEN, ...letters }, fixedCells: Object.keys(TTS_GIVEN), status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
+    total: Object.keys(TTS_CELLS).length - Object.keys(TTS_GIVEN).length, filled: Object.keys(letters).filter(key => !TTS_GIVEN.hasOwnProperty(key)).length,
     completedWords, completedCells: [...completedCells],
     clues: TTS_ENTRIES.map(({number,direction,clue,row,col,answer}) => ({
       number, direction, clue, row, col, length: answer.length
@@ -368,6 +375,8 @@ app.post("/api/tts/fill", async (req, res) => {
   if (!username || !validParticipantId(participantId) || !Number.isInteger(row) || !Number.isInteger(col) || !/^[A-Z]$/.test(letter))
     return res.status(400).json({ error: "Nama peserta, ID peserta, dan satu huruf wajib diisi." });
   const key = row + "," + col;
+  if (Object.prototype.hasOwnProperty.call(TTS_GIVEN, key))
+    return res.status(400).json({ error: "Kotak ini sudah diberikan sebagai jawaban awal." });
   if (!Object.prototype.hasOwnProperty.call(TTS_CELLS, key))
     return res.status(400).json({ error: "Kotak tidak valid." });
   let client;
