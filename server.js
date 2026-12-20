@@ -173,21 +173,21 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 });
 
 
-// OMOGEK TTS: puzzle round 2, based on the layout supplied by the user (8 rows x 12 columns).
+// OMOGEK TTS: puzzle round 4, matching the new 10-row x 13-column layout supplied by the user.
 const TTS_ENTRIES = [
-  { number: 1, direction: "across", clue: "Dapur Opah", answer: "BANJIR", row: 0, col: 1 },
-  { number: 2, direction: "down", clue: "Item Peta School", answer: "AMULET", row: 0, col: 2 },
-  { number: 3, direction: "across", clue: "Dalgona", answer: "HIU", row: 2, col: 0 },
-  { number: 4, direction: "down", clue: "Kata Yg Sering Diucap Omogek", answer: "ADUHAI", row: 2, col: 5 },
-  { number: 5, direction: "across", clue: "Kunci Opah", answer: "LACI", row: 3, col: 7 },
-  { number: 5, direction: "down", clue: "Item Peta Hotel", answer: "LILIN", row: 3, col: 7 },
-  { number: 6, direction: "down", clue: "Bokem Omogek", answer: "CHRIS", row: 3, col: 9 },
-  { number: 7, direction: "across", clue: "Mode Opah", answer: "KENDURI", row: 4, col: 1 },
-  { number: 8, direction: "across", clue: "Class Malam Sama Opah", answer: "IPING", row: 6, col: 7 },
-  { number: 9, direction: "across", clue: "99 Malam di Hutan", answer: "ALIEN", row: 7, col: 3 }
+  { number: 2, direction: "across", clue: "Ada di Level 12 Peta Hotel", answer: "PIPA", row: 1, col: 0 },
+  { number: 4, direction: "across", clue: "Moderator Omogek", answer: "ANNA", row: 3, col: 3 },
+  { number: 8, direction: "across", clue: "CLUE", answer: "PETAPETA", row: 6, col: 0 },
+  { number: 9, direction: "across", clue: "Cuma ada di level 7 Peta Hotel", answer: "FOTO", row: 6, col: 9 },
+  { number: 10, direction: "across", clue: "Ada di level 2 dan 3 Peta Hotel", answer: "BRANKAS", row: 9, col: 6 },
+  { number: 1, direction: "down", clue: "PVP Mode", answer: "MAGATAMA", row: 0, col: 3 },
+  { number: 3, direction: "down", clue: "Item Peta Hotel", answer: "LONCENG", row: 1, col: 5 },
+  { number: 5, direction: "down", clue: "Bokem Omogek", answer: "KELLY", row: 5, col: 1 },
+  { number: 6, direction: "down", clue: "Level 8 Peta School", answer: "JAMUR", row: 5, col: 7 },
+  { number: 7, direction: "down", clue: "Kartu yg dihilangkan dari Chapter 2", answer: "KOREK", row: 5, col: 10 }
 ];
-const TTS_ROWS = 8;
-const TTS_COLS = 12;
+const TTS_ROWS = 10;
+const TTS_COLS = 13;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
@@ -226,13 +226,35 @@ async function ensureTtsTable() {
         puzzle_version integer not null
       )`);
       await pool.query("insert into public.tts_board (id) values (1) on conflict (id) do nothing");
-      // Archive the previous winner before starting the new puzzle; preserve the winner history.
-      await pool.query(`insert into public.tts_winners (username, winner_at, puzzle_version)
-        select winner_username, coalesce(winner_at, now()), layout_version
-        from public.tts_board
-        where id=1 and layout_version < 3 and status='claimed' and winner_username is not null`);
-      await pool.query("delete from public.tts_entries where exists (select 1 from public.tts_board where id=1 and layout_version < 3)");
-      await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=3, updated_at=now() where id=1 and layout_version < 3");
+
+      // Lock the singleton board so concurrent serverless instances archive the
+      // previous winner exactly once before opening the new puzzle.
+      const client = await pool.connect();
+      try {
+        await client.query("begin");
+        const current = await client.query(
+          "select layout_version, status, winner_username, winner_at from public.tts_board where id=1 for update"
+        );
+        const board = current.rows[0];
+        if (board && Number(board.layout_version) < 4) {
+          if (board.status === "claimed" && board.winner_username) {
+            await client.query(
+              "insert into public.tts_winners (username, winner_at, puzzle_version) values ($1,$2,$3)",
+              [board.winner_username, board.winner_at || new Date(), board.layout_version]
+            );
+          }
+          await client.query("delete from public.tts_entries");
+          await client.query(
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=4, updated_at=now() where id=1"
+          );
+        }
+        await client.query("commit");
+      } catch (error) {
+        try { await client.query("rollback"); } catch (_) {}
+        throw error;
+      } finally {
+        client.release();
+      }
     })().catch(error => {
       // Allow a later request to retry schema initialization after a transient failure.
       ttsTableReady = null;
@@ -266,7 +288,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 3, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 4, cells: Object.keys(TTS_CELLS),
     letters, status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length, filled: Object.keys(letters).length,
     completedWords, completedCells: [...completedCells],
