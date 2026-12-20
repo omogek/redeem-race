@@ -15,6 +15,8 @@
 .tts-cell.word-active .tts-letter{color:#fff}
 .tts-cell.active-letter{background:#d5a52e!important;border-color:#f2cf68!important;box-shadow:inset 0 0 0 2px #f5d77f}
 .tts-cell.active-letter .tts-letter{color:#17202b!important}
+.tts-cell.given-answer{background:#dcebdc!important;border-color:#72a879!important}
+.tts-cell.given-answer .tts-letter{color:#174b29!important;font-weight:900}
 .tts-cell.puzzle-complete{background:#1e7b4a!important;border-color:#51e394!important}
 .tts-cell.puzzle-complete .tts-letter{color:#fff!important}
 
@@ -329,11 +331,22 @@
         if (entry) {
           const dr = entry.direction === "down" ? 1 : 0;
           const dc = entry.direction === "across" ? 1 : 0;
-          const nextRow = row + dr;
-          const nextCol = col + dc;
-          const nextKey = nextRow + "," + nextCol;
-          const nextInput = inputs.get(nextKey);
-          if (nextInput && !nextInput.disabled) {
+          let nextInput = null;
+          let nextKey = null;
+          let step = 1;
+          while (step < entry.length) {
+            const nextRow = entry.row + dr * step;
+            const nextCol = entry.col + dc * step;
+            const candidateKey = nextRow + "," + nextCol;
+            const candidate = inputs.get(candidateKey);
+            if (candidate && !candidate.disabled) {
+              nextInput = candidate;
+              nextKey = candidateKey;
+              break;
+            }
+            step++;
+          }
+          if (nextInput) {
             activeEntry = entry;
             activeCellKey = nextKey;
             paintActivePath();
