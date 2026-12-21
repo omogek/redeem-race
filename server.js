@@ -616,23 +616,15 @@ app.delete("/api/admin/tebak-gambar/rounds/:id", adminOnly, async (req, res) => 
   }
 });
 app.post("/api/admin/tebak-gambar/new-session", adminOnly, async (_req, res) => {
-  let client;
   try {
     await ensureTgSchema();
-    client = await pool.connect();
-    await client.query("begin");
-    await client.query("lock table public.tg_rounds, public.tg_presence in access exclusive mode");
-    const result = await client.query("select count(*)::int as rounds from public.tg_rounds");
-    await client.query("truncate table public.tg_rounds restart identity");
-    await client.query("delete from public.tg_presence");
-    await client.query("commit");
-    res.json({ ok: true, deletedRounds: result.rows[0].rounds });
+    const { rowCount } = await pool.query(
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=4 where status='won'"
+    );
+    res.json({ ok: true, clearedWinners: rowCount });
   } catch (error) {
-    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error("TEBAK_GAMBAR_NEW_SESSION_ERROR", error);
-    res.status(500).json({ error: "Gagal memulai sesi baru. Data lama tidak dihapus jika proses gagal." });
-  } finally {
-    if (client) client.release();
+    res.status(500).json({ error: "Gagal menghapus leaderboard." });
   }
 });
 app.post("/api/admin/tebak-gambar/replay-winner", adminOnly, async (req, res) => {
