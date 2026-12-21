@@ -506,7 +506,7 @@ function tgNormalize(value) {
 app.get("/api/tebak-gambar/state", async (_req, res) => {
   try {
     await ensureTgSchema();
-    const { rows } = await pool.query("select r.id, (select count(*)::int from public.tg_rounds x where x.id <= r.id) as round_number, r.image_type, r.zoom_level, r.status, r.clue, r.answer, r.winner_username, r.winner_at, r.created_at from public.tg_rounds r order by r.id desc limit 1");
+    const { rows } = await pool.query("select r.id, (select count(*)::int from public.tg_rounds x where x.id <= r.id) as round_number, r.image_type, r.zoom_level, r.status, r.clue, r.answer, r.winner_username, r.winner_at, r.created_at from public.tg_rounds r order by (r.status='open') desc, r.id desc limit 1");
     const round = rows[0] || null;
     res.json({ round: round ? { ...round, answer: round.status === "won" ? round.answer : null, image_url: "/api/tebak-gambar/image/" + round.id } : null });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat permainan." }); }
@@ -613,6 +613,22 @@ app.delete("/api/admin/tebak-gambar/rounds/:id", adminOnly, async (req, res) => 
   } catch (error) {
     console.error("TEBAK_GAMBAR_DELETE_ERROR", error);
     res.status(500).json({ error: "Gagal menghapus ronde." });
+  }
+});
+app.post("/api/admin/tebak-gambar/replay-winner", adminOnly, async (req, res) => {
+  const id = Number(req.body.roundId);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "Ronde tidak valid." });
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query(
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=4 where id=$1 and status='won' returning id, status, zoom_level",
+      [id]
+    );
+    if (!rows.length) return res.status(409).json({ error: "Pemenang tidak ditemukan atau ronde sudah dibuka kembali." });
+    res.json({ ok: true, round: rows[0] });
+  } catch (error) {
+    console.error("TEBAK_GAMBAR_REPLAY_WINNER_ERROR", error);
+    res.status(500).json({ error: "Gagal membuka ulang ronde pemenang." });
   }
 });
 app.post("/api/admin/tebak-gambar/reveal", adminOnly, async (req, res) => {
