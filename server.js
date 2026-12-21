@@ -199,7 +199,7 @@ const TTS_ENTRIES = [
 ];
 const TTS_GIVEN = (() => {
   const given = {};
-  for (const entry of TTS_ENTRIES.filter(item => item.clue === "CLUE")) {
+  for (const entry of TTS_ENTRIES.filter(item => item.clue.startsWith("CLUE"))) {
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     for (let i = 0; i < entry.answer.length; i++) {
@@ -258,7 +258,7 @@ async function ensureTtsTable() {
           "select layout_version, status, winner_username, winner_at from public.tts_board where id=1 for update"
         );
         const board = current.rows[0];
-        if (board && Number(board.layout_version) < 8) {
+        if (board && Number(board.layout_version) < 9) {
           if (board.status === "claimed" && board.winner_username) {
             await client.query(
               "insert into public.tts_winners (username, winner_at, puzzle_version) values ($1,$2,$3)",
@@ -267,7 +267,7 @@ async function ensureTtsTable() {
           }
           await client.query("delete from public.tts_entries");
           await client.query(
-            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=8, updated_at=now() where id=1"
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=9, updated_at=now() where id=1"
           );
         }
         await client.query("commit");
@@ -311,7 +311,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 8, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 9, cells: Object.keys(TTS_CELLS),
     letters: { ...TTS_GIVEN, ...letters }, fixedCells: Object.keys(TTS_GIVEN), status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length - Object.keys(TTS_GIVEN).length, filled: Object.keys(letters).filter(key => !TTS_GIVEN.hasOwnProperty(key)).length,
     completedWords, completedCells: [...completedCells],
