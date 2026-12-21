@@ -591,6 +591,22 @@ app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
     finally { client.release(); }
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal membuat ronde baru." }); }
 });
+app.delete("/api/admin/tebak-gambar/rounds/:id", adminOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "Ronde tidak valid." });
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query(
+      "delete from public.tg_rounds where id=$1 and status <> 'won' returning id",
+      [id]
+    );
+    if (!rows.length) return res.status(409).json({ error: "Ronde tidak ditemukan atau sudah memiliki pemenang. Riwayat pemenang tidak dapat dihapus dari tombol ini." });
+    res.json({ ok: true, deletedId: rows[0].id });
+  } catch (error) {
+    console.error("TEBAK_GAMBAR_DELETE_ERROR", error);
+    res.status(500).json({ error: "Gagal menghapus ronde." });
+  }
+});
 app.post("/api/admin/tebak-gambar/reveal", adminOnly, async (req, res) => {
   const id = Number(req.body.roundId);
   if (!Number.isSafeInteger(id)) return res.status(400).json({ error: "Ronde tidak valid." });
