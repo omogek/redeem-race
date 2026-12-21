@@ -489,6 +489,8 @@ async function ensureTgSchema() {
         last_seen timestamptz not null default now()
       )`);
       await pool.query("create index if not exists tg_presence_last_seen_idx on public.tg_presence (last_seen)");
+      // Remove only round #1, explicitly identified by the owner as a test round.
+      await pool.query("delete from public.tg_rounds where id = 1");
     })().catch(error => { tgSchemaReady = null; throw error; });
   }
   return tgSchemaReady;
