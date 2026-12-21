@@ -13,9 +13,13 @@ const pool = new Pool({
     ? { rejectUnauthorized: false } : false,
   // Keep each serverless instance's database footprint small and fail fast
   // rather than allowing requests to hang while waiting for a connection.
-  max: 2,
-  idleTimeoutMillis: 10000,
+  // Each Vercel serverless instance should use only one database connection.
+  // Release idle sessions quickly so parallel function instances cannot exhaust
+  // the PostgreSQL session pool (15-client limit).
+  max: 1,
+  idleTimeoutMillis: 1000,
   connectionTimeoutMillis: 5000,
+  allowExitOnIdle: true,
   keepAlive: true
 });
 const PORT = process.env.PORT || 3000;
