@@ -493,7 +493,7 @@ async function ensureTgSchema() {
   return tgSchemaReady;
 }
 function tgNormalize(value) {
-  return cleanText(value, 100).normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return cleanText(value, 100).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 app.get("/api/tebak-gambar/state", async (_req, res) => {
   try {
@@ -558,7 +558,7 @@ app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
   const imageType = cleanText(req.body.imageType, 40).toLowerCase();
   const answer = cleanText(req.body.answer, 100);
   const accepted = Array.isArray(req.body.acceptedAnswers) ? req.body.acceptedAnswers.map(x => cleanText(x,100)).filter(Boolean).slice(0,10) : [];
-  const match = imageData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match = imageData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match || match[1] !== imageType || imageData.length > 4700000 || !answer) return res.status(400).json({ error: "Gambar (PNG/JPG/WEBP maksimal sekitar 3,5 MB) dan jawaban wajib diisi." });
   try {
     await ensureTgSchema();
