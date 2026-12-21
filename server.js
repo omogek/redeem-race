@@ -490,6 +490,7 @@ async function ensureTgSchema() {
       )`);
       await pool.query("create index if not exists tg_presence_last_seen_idx on public.tg_presence (last_seen)");
       // Remove only round #1, explicitly identified by the owner as a test round.
+      await pool.query("alter table public.tg_rounds add column if not exists clue varchar(250) not null default ''");
       await pool.query("delete from public.tg_rounds where id = 1");
     })().catch(error => { tgSchemaReady = null; throw error; });
   }
@@ -501,7 +502,7 @@ function tgNormalize(value) {
 app.get("/api/tebak-gambar/state", async (_req, res) => {
   try {
     await ensureTgSchema();
-    const { rows } = await pool.query("select r.id, (select count(*)::int from public.tg_rounds x where x.id <= r.id) as round_number, r.image_type, r.zoom_level, r.status, r.answer, r.winner_username, r.winner_at, r.created_at from public.tg_rounds r order by r.id desc limit 1");
+    const { rows } = await pool.query("select r.id, (select count(*)::int from public.tg_rounds x where x.id <= r.id) as round_number, r.image_type, r.zoom_level, r.status, r.clue, r.answer, r.winner_username, r.winner_at, r.created_at from public.tg_rounds r order by r.id desc limit 1");
     const round = rows[0] || null;
     res.json({ round: round ? { ...round, answer: round.status === "won" ? round.answer : null, image_url: "/api/tebak-gambar/image/" + round.id } : null });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat permainan." }); }
@@ -572,6 +573,7 @@ app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
   const imageData = typeof req.body.imageData === "string" ? req.body.imageData : "";
   const imageType = cleanText(req.body.imageType, 40).toLowerCase();
   const answer = cleanText(req.body.answer, 100);
+  const clue = cleanText(req.body.clue, 250);
   const accepted = Array.isArray(req.body.acceptedAnswers) ? req.body.acceptedAnswers.map(x => cleanText(x,100)).filter(Boolean).slice(0,10) : [];
   const match = imageData.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
   if (!match || match[1] !== imageType || imageData.length > 4700000 || !answer) return res.status(400).json({ error: "Gambar (PNG/JPG/WEBP maksimal sekitar 3,5 MB) dan jawaban wajib diisi." });
@@ -582,8 +584,8 @@ app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
       await client.query("begin");
       await client.query("update public.tg_rounds set status='closed' where status='open'");
       const { rows } = await client.query(
-        "insert into public.tg_rounds (image_data,image_type,answer,accepted_answers,zoom_level,status) values ($1,$2,$3,$4::jsonb,4,'open') returning id,zoom_level,status,created_at",
-        [imageData,imageType,answer,JSON.stringify(accepted)]
+        "insert into public.tg_rounds (image_data,image_type,answer,accepted_answers,clue,zoom_level,status) values ($1,$2,$3,$4::jsonb,$5,4,'open') returning id,zoom_level,status,created_at",
+        [imageData,imageType,answer,JSON.stringify(accepted),clue]
       );
       const numbered = await client.query("select count(*)::int as round_number from public.tg_rounds where id <= $1", [rows[0].id]);
       rows[0].round_number = numbered.rows[0].round_number;
