@@ -499,9 +499,9 @@ function tgNormalize(value) {
 app.get("/api/tebak-gambar/state", async (_req, res) => {
   try {
     await ensureTgSchema();
-    const { rows } = await pool.query("select id, image_type, zoom_level, status, winner_username, winner_at, created_at from public.tg_rounds order by id desc limit 1");
+    const { rows } = await pool.query("select id, image_type, zoom_level, status, answer, winner_username, winner_at, created_at from public.tg_rounds order by id desc limit 1");
     const round = rows[0] || null;
-    res.json({ round: round ? { ...round, image_url: "/api/tebak-gambar/image/" + round.id } : null });
+    res.json({ round: round ? { ...round, answer: round.status === "won" ? round.answer : null, image_url: "/api/tebak-gambar/image/" + round.id } : null });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat permainan." }); }
 });
 app.get("/api/tebak-gambar/image/:id", async (req, res) => {
