@@ -504,6 +504,18 @@ app.get("/api/tebak-gambar/state", async (_req, res) => {
     res.json({ round: round ? { ...round, answer: round.status === "won" ? round.answer : null, image_url: "/api/tebak-gambar/image/" + round.id } : null });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat permainan." }); }
 });
+app.get("/api/tebak-gambar/leaderboard", async (_req, res) => {
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query(
+      "select id, winner_username, answer, winner_at from public.tg_rounds where status='won' and winner_username is not null order by winner_at asc, id asc limit 100"
+    );
+    res.json({ winners: rows });
+  } catch (e) {
+    console.error("TEBAK_GAMBAR_LEADERBOARD_ERROR", e);
+    res.status(500).json({ error: "Gagal memuat leaderboard pemenang." });
+  }
+});
 app.get("/api/tebak-gambar/image/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
