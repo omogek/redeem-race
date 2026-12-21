@@ -173,27 +173,32 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 });
 
 
-// OMOGEK TTS: puzzle round 4, matching the new 10-row x 13-column layout supplied by the user.
+// OMOGEK TTS: new crossword round, 10 rows x 11 columns.
 const TTS_ENTRIES = [
-  { number: 2, direction: "across", clue: "Ada di Level 12 Peta Hotel", answer: "PIPA", row: 1, col: 0 },
-  { number: 4, direction: "across", clue: "Moderator Omogek", answer: "ANNA", row: 3, col: 3 },
-  { number: 8, direction: "across", clue: "CLUE", answer: "PETAPETA", row: 5, col: 0 },
-  { number: 9, direction: "across", clue: "Cuma ada di level 7 Peta Hotel", answer: "FOTO", row: 5, col: 9 },
-  { number: 10, direction: "across", clue: "Ada di level 2 dan 3 Peta Hotel", answer: "BRANKAS", row: 8, col: 6 },
-  { number: 1, direction: "down", clue: "PVP Mode", answer: "MAGATAMA", row: 0, col: 3 },
-  { number: 3, direction: "down", clue: "Item Peta Hotel", answer: "LONCENG", row: 1, col: 5 },
-  { number: 5, direction: "down", clue: "Bokem Omogek", answer: "KELLY", row: 4, col: 1 },
-  { number: 6, direction: "down", clue: "Level 8 Peta School", answer: "JAMUR", row: 4, col: 7 },
-  { number: 7, direction: "down", clue: "Kartu yg dihilangkan dari Chapter 2", answer: "KOREK", row: 4, col: 10 }
+  { number: 4, direction: "across", clue: "Bokem Omogek", answer: "MEDINAW", row: 1, col: 0 },
+  { number: 5, direction: "across", clue: "Level 6 Peta School", answer: "BATU", row: 3, col: 0 },
+  { number: 7, direction: "across", clue: "Puzzle Aooni", answer: "TOMBOL", row: 4, col: 5 },
+  { number: 9, direction: "across", clue: "Item Aooni", answer: "TEROMPET", row: 6, col: 1 },
+  { number: 10, direction: "across", clue: "Ada di level 5 Peta Hotel", answer: "PIRING", row: 9, col: 3 },
+  { number: 1, direction: "down", clue: "CLUE", answer: "PETAPETA", row: 0, col: 1 },
+  { number: 2, direction: "down", clue: "PVP Aooni", answer: "VIRUS", row: 0, col: 3 },
+  { number: 3, direction: "down", clue: "Item di Kelas ke-5 Aooni", answer: "KAWAT", row: 0, col: 5 },
+  { number: 6, direction: "down", clue: "Item Level 9 Peta Hotel", answer: "EMBER", row: 3, col: 7 },
+  { number: 8, direction: "down", clue: "CLUE", answer: "AOONI", row: 5, col: 4 }
 ];
 const TTS_GIVEN = (() => {
   const given = {};
-  const entry = TTS_ENTRIES.find(item => item.number === 8 && item.direction === "across");
-  for (let i = 0; i < entry.answer.length; i++) given[entry.row + "," + (entry.col + i)] = entry.answer[i];
+  for (const entry of TTS_ENTRIES.filter(item => item.clue === "CLUE")) {
+    const dr = entry.direction === "down" ? 1 : 0;
+    const dc = entry.direction === "across" ? 1 : 0;
+    for (let i = 0; i < entry.answer.length; i++) {
+      given[(entry.row + dr * i) + "," + (entry.col + dc * i)] = entry.answer[i];
+    }
+  }
   return given;
 })();
-const TTS_ROWS = 9;
-const TTS_COLS = 13;
+const TTS_ROWS = 10;
+const TTS_COLS = 11;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
@@ -242,7 +247,7 @@ async function ensureTtsTable() {
           "select layout_version, status, winner_username, winner_at from public.tts_board where id=1 for update"
         );
         const board = current.rows[0];
-        if (board && Number(board.layout_version) < 5) {
+        if (board && Number(board.layout_version) < 6) {
           if (board.status === "claimed" && board.winner_username) {
             await client.query(
               "insert into public.tts_winners (username, winner_at, puzzle_version) values ($1,$2,$3)",
@@ -251,7 +256,7 @@ async function ensureTtsTable() {
           }
           await client.query("delete from public.tts_entries");
           await client.query(
-            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=5, updated_at=now() where id=1"
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=6, updated_at=now() where id=1"
           );
         }
         await client.query("commit");
@@ -295,7 +300,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 5, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 6, cells: Object.keys(TTS_CELLS),
     letters: { ...TTS_GIVEN, ...letters }, fixedCells: Object.keys(TTS_GIVEN), status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length - Object.keys(TTS_GIVEN).length, filled: Object.keys(letters).filter(key => !TTS_GIVEN.hasOwnProperty(key)).length,
     completedWords, completedCells: [...completedCells],
