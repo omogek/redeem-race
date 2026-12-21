@@ -4,7 +4,7 @@ const crypto = require("crypto");
 const path = require("path");
 
 const app = express();
-app.use(express.json({ limit: "20kb" }));
+app.use(express.json({ limit: "6mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const pool = new Pool({
@@ -25,6 +25,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 app.get("/redeem", (_req, res) => res.sendFile(path.join(__dirname, "public", "redeem.html")));
 app.get("/admin", (_req, res) => res.redirect(302, "/redeem#admin"));
 app.get("/tts", (_req, res) => res.sendFile(path.join(__dirname, "public", "tts.html")));
+app.get("/tebak-gambar", (_req, res) => res.sendFile(path.join(__dirname, "public", "tebak-gambar.html")));
 
 function adminOnly(req, res, next) {
   const supplied = req.get("x-admin-password") || "";
@@ -461,6 +462,139 @@ app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
     try { await pool.query("rollback"); } catch (_) {}
     res.status(500).json({ error: "Gagal mereset papan TTS." });
   }
+});
+
+
+// OMOGEK Tebak Gambar — host-controlled zoom reveal.
+let tgSchemaReady;
+async function ensureTgSchema() {
+  if (!tgSchemaReady) {
+    tgSchemaReady = (async () => {
+      await pool.query(`create table if not exists public.tg_rounds (
+        id bigserial primary key,
+        image_data text not null,
+        image_type varchar(40) not null,
+        answer varchar(100) not null,
+        accepted_answers jsonb not null default '[]'::jsonb,
+        zoom_level integer not null default 4,
+        status text not null default 'open' check (status in ('open','won','closed')),
+        winner_username varchar(40),
+        winner_at timestamptz,
+        created_at timestamptz not null default now()
+      )`);
+      await pool.query(`create table if not exists public.tg_presence (
+        participant_id varchar(80) primary key,
+        username varchar(40) not null,
+        last_seen timestamptz not null default now()
+      )`);
+      await pool.query("create index if not exists tg_presence_last_seen_idx on public.tg_presence (last_seen)");
+    })().catch(error => { tgSchemaReady = null; throw error; });
+  }
+  return tgSchemaReady;
+}
+function tgNormalize(value) {
+  return cleanText(value, 100).normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+app.get("/api/tebak-gambar/state", async (_req, res) => {
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query("select id, image_type, zoom_level, status, winner_username, winner_at, created_at from public.tg_rounds order by id desc limit 1");
+    const round = rows[0] || null;
+    res.json({ round: round ? { ...round, image_url: "/api/tebak-gambar/image/" + round.id } : null });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat permainan." }); }
+});
+app.get("/api/tebak-gambar/image/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query("select image_data, image_type from public.tg_rounds where id=$1", [id]);
+    if (!rows.length) return res.sendStatus(404);
+    const raw = String(rows[0].image_data).split(",").pop();
+    const buffer = Buffer.from(raw, "base64");
+    res.set("Content-Type", rows[0].image_type);
+    res.set("Cache-Control", "public, max-age=31536000, immutable");
+    res.send(buffer);
+  } catch (e) { console.error(e); res.sendStatus(500); }
+});
+app.post("/api/tebak-gambar/heartbeat", async (req, res) => {
+  const participantId = req.body.participantId;
+  const username = cleanText(req.body.username, 40);
+  if (!validParticipantId(participantId) || !username) return res.status(400).json({ error: "ID dan username peserta wajib diisi." });
+  try {
+    await ensureTgSchema();
+    await pool.query("insert into public.tg_presence (participant_id,username,last_seen) values ($1,$2,now()) on conflict (participant_id) do update set username=excluded.username,last_seen=now()", [participantId,username]);
+    const { rows } = await pool.query("select count(*)::int as count from public.tg_presence where last_seen >= now() - interval '45 seconds'");
+    res.json({ count: rows[0].count });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memperbarui peserta online." }); }
+});
+app.post("/api/tebak-gambar/answer", async (req, res) => {
+  const username = cleanText(req.body.username, 40);
+  const answer = tgNormalize(req.body.answer);
+  const roundId = Number(req.body.roundId);
+  if (!username || !answer || !Number.isSafeInteger(roundId)) return res.status(400).json({ status: "INVALID", error: "Username dan jawaban wajib diisi." });
+  let client;
+  try {
+    await ensureTgSchema();
+    client = await pool.connect();
+    await client.query("begin");
+    const found = await client.query("select id, answer, accepted_answers, status, winner_username from public.tg_rounds where id=$1 for update", [roundId]);
+    if (!found.rowCount) { await client.query("rollback"); return res.status(404).json({ status: "NOT_FOUND" }); }
+    const round = found.rows[0];
+    if (round.status === "won") { await client.query("commit"); return res.status(409).json({ status: "WON", winner: round.winner_username }); }
+    if (round.status !== "open") { await client.query("commit"); return res.status(409).json({ status: "CLOSED" }); }
+    const accepted = [round.answer, ...(round.accepted_answers || [])].map(tgNormalize);
+    if (!accepted.includes(answer)) { await client.query("commit"); return res.status(400).json({ status: "WRONG", error: "Jawaban belum tepat. Coba lagi!" }); }
+    await client.query("update public.tg_rounds set status='won', winner_username=$2, winner_at=now() where id=$1", [roundId, username]);
+    await client.query("commit");
+    res.json({ status: "SUCCESS", winner: username });
+  } catch (e) {
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
+    console.error(e); res.status(500).json({ status: "ERROR", error: "Gagal memeriksa jawaban." });
+  } finally { if (client) client.release(); }
+});
+app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
+  const imageData = typeof req.body.imageData === "string" ? req.body.imageData : "";
+  const imageType = cleanText(req.body.imageType, 40).toLowerCase();
+  const answer = cleanText(req.body.answer, 100);
+  const accepted = Array.isArray(req.body.acceptedAnswers) ? req.body.acceptedAnswers.map(x => cleanText(x,100)).filter(Boolean).slice(0,10) : [];
+  const match = imageData.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match || match[1] !== imageType || imageData.length > 4700000 || !answer) return res.status(400).json({ error: "Gambar (PNG/JPG/WEBP maksimal sekitar 3,5 MB) dan jawaban wajib diisi." });
+  try {
+    await ensureTgSchema();
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      await client.query("update public.tg_rounds set status='closed' where status='open'");
+      const { rows } = await client.query(
+        "insert into public.tg_rounds (image_data,image_type,answer,accepted_answers,zoom_level,status) values ($1,$2,$3,$4::jsonb,4,'open') returning id,zoom_level,status,created_at",
+        [imageData,imageType,answer,JSON.stringify(accepted)]
+      );
+      await client.query("commit");
+      res.json({ round: rows[0] });
+    } catch (e) { try { await client.query("rollback"); } catch (_) {} throw e; }
+    finally { client.release(); }
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal membuat ronde baru." }); }
+});
+app.post("/api/admin/tebak-gambar/reveal", adminOnly, async (req, res) => {
+  const id = Number(req.body.roundId);
+  if (!Number.isSafeInteger(id)) return res.status(400).json({ error: "Ronde tidak valid." });
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query("update public.tg_rounds set zoom_level=greatest(1,zoom_level-1) where id=$1 and status='open' returning zoom_level,status", [id]);
+    if (!rows.length) return res.status(409).json({ error: "Ronde tidak aktif atau sudah selesai." });
+    res.json({ round: rows[0] });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memperjelas gambar." }); }
+});
+app.post("/api/admin/tebak-gambar/close", adminOnly, async (req, res) => {
+  const id = Number(req.body.roundId);
+  if (!Number.isSafeInteger(id)) return res.status(400).json({ error: "Ronde tidak valid." });
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query("update public.tg_rounds set status='closed' where id=$1 and status='open' returning id,status", [id]);
+    if (!rows.length) return res.status(409).json({ error: "Ronde tidak aktif." });
+    res.json({ round: rows[0] });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal menutup ronde." }); }
 });
 
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
