@@ -179,27 +179,24 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 
 
 
-// OMOGEK TTS: new crossword round, 11 rows x 13 columns.
+// OMOGEK TTS: crossword layout from the supplied 13 x 12 board.
 const TTS_ENTRIES = [
-  { number: 1, direction: "across", clue: "CLUE 1", answer: "BOKEM", row: 0, col: 2 },
-  { number: 5, direction: "across", clue: "CLUE 2", answer: "OMOGEK", row: 2, col: 6 },
-  { number: 6, direction: "across", clue: "Bokem Sopoken", answer: "NAILAH", row: 4, col: 6 },
-  { number: 7, direction: "across", clue: "Moderator Omogek", answer: "RARA", row: 5, col: 3 },
-  { number: 9, direction: "across", clue: "Bokem Yapping", answer: "NADA", row: 7, col: 5 },
-  { number: 11, direction: "across", clue: "Jess No Duit", answer: "TURU", row: 8, col: 0 },
-  { number: 12, direction: "across", clue: "Bacon Tapi Jago", answer: "BAGAS", row: 9, col: 6 },
-  { number: 13, direction: "across", clue: "Bokem Kasih Paham Bos", answer: "LUTPIA", row: 11, col: 4 },
-  { number: 2, direction: "down", clue: "Vvvvvvvip", answer: "KAYSHA", row: 0, col: 4 },
-  { number: 3, direction: "down", clue: "Jenis Bokem", answer: "TOXIC", row: 1, col: 8 },
-  { number: 4, direction: "down", clue: "Warna Topi Omogek", answer: "MERAH", row: 1, col: 10 },
-  { number: 6, direction: "down", clue: "Mantan Moderator", answer: "NAYA", row: 4, col: 6 },
-  { number: 7, direction: "down", clue: "Jenis Bokem", answer: "ROBUX", row: 5, col: 3 },
-  { number: 8, direction: "down", clue: "Bokem Opah", answer: "FATHAR", row: 6, col: 0 },
-  { number: 10, direction: "down", clue: "Mantan Couple Omogek", answer: "ANGGI", row: 7, col: 8 }
+  { number: 1, direction: "down", clue: "Ada di WC Level 7 Peta Hotel", answer: "SAMPAH", row: 0, col: 7 },
+  { number: 2, direction: "across", clue: "Ada di Level 13 Hotel", answer: "PEDANG", row: 1, col: 4 },
+  { number: 3, direction: "down", clue: "Ada di Level 3 Peta School", answer: "BOTOL", row: 4, col: 1 },
+  { number: 4, direction: "across", clue: "Level 10 Peta Hotel", answer: "ESCAPE", row: 4, col: 4 },
+  { number: 5, direction: "down", clue: "Mode Normal Peta School", answer: "SAFEZONE", row: 4, col: 5 },
+  { number: 6, direction: "down", clue: "Ada di Level 11", answer: "RANTAI", row: 4, col: 11 },
+  { number: 7, direction: "down", clue: "Level 3 Peta Hotel", answer: "LUBANG", row: 5, col: 3 },
+  { number: 8, direction: "down", clue: "Metong/Mati", answer: "REVIVE", row: 6, col: 9 },
+  { number: 9, direction: "across", clue: "Mode Spin Peta Hotel", answer: "DOUBLE", row: 7, col: 0 },
+  { number: 10, direction: "across", clue: "Stamina", answer: "ONIGIRI", row: 9, col: 5 },
+  { number: 11, direction: "down", clue: "Level 9 Peta School", answer: "IKAN", row: 9, col: 7 },
+  { number: 12, direction: "across", clue: "PETAPETA", answer: "PETAPETA", row: 11, col: 4 }
 ];
 const TTS_GIVEN = (() => {
   const given = {};
-  for (const entry of TTS_ENTRIES.filter(item => item.clue.startsWith("CLUE"))) {
+  for (const entry of TTS_ENTRIES.filter(item => item.number === 12 && item.direction === "across")) {
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     for (let i = 0; i < entry.answer.length; i++) {
@@ -208,8 +205,8 @@ const TTS_GIVEN = (() => {
   }
   return given;
 })();
-const TTS_ROWS = 12;
-const TTS_COLS = 13;
+const TTS_ROWS = 13;
+const TTS_COLS = 12;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
@@ -258,7 +255,7 @@ async function ensureTtsTable() {
           "select layout_version, status, winner_username, winner_at from public.tts_board where id=1 for update"
         );
         const board = current.rows[0];
-        if (board && Number(board.layout_version) < 9) {
+        if (board && Number(board.layout_version) < 10) {
           if (board.status === "claimed" && board.winner_username) {
             await client.query(
               "insert into public.tts_winners (username, winner_at, puzzle_version) values ($1,$2,$3)",
@@ -267,7 +264,7 @@ async function ensureTtsTable() {
           }
           await client.query("delete from public.tts_entries");
           await client.query(
-            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=9, updated_at=now() where id=1"
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=10, updated_at=now() where id=1"
           );
         }
         await client.query("commit");
@@ -311,7 +308,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 9, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 10, cells: Object.keys(TTS_CELLS),
     letters: { ...TTS_GIVEN, ...letters }, fixedCells: Object.keys(TTS_GIVEN), status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length - Object.keys(TTS_GIVEN).length, filled: Object.keys(letters).filter(key => !TTS_GIVEN.hasOwnProperty(key)).length,
     completedWords, completedCells: [...completedCells],
