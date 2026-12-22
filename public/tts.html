@@ -35,18 +35,6 @@
     <p>Satu papan bersama. Isi kotak yang kosong dan jadilah yang pertama menyelesaikan semuanya!</p>
   </section>
 
-  <section class="panel tts-player tts-board-panel">
-    <div class="tts-player-top">
-      <div class="tts-online-count" aria-live="polite">
-        <span class="tts-online-dot"></span>
-        <span><strong id="onlineCount">0</strong> PESERTA ONLINE</span>
-      </div>
-      <div><p class="eyebrow">LIVE CROSSWORD</p><h2>Papan Teka-Teki Silang</h2></div>
-      <div class="tts-live-status" id="boardStatus">MENGHUBUNGKAN...</div>
-    </div>
-    <div class="tts-grid-wrap"><div id="crossword" class="crossword" aria-label="Papan teka-teki silang"></div></div>
-  </section>
-
   <section class="panel tts-player tts-controls-panel">
     <label class="tts-name-label" for="playerName">NAMA PESERTA</label>
     <input id="playerName" maxlength="40" autocomplete="nickname" placeholder="Masukkan username kamu">
@@ -58,6 +46,18 @@
     <div class="tts-progress"><div id="progressBar"></div></div>
     <p class="tts-hint">Ketik satu huruf pada kotak dan kursor otomatis berpindah ke kotak berikutnya. Jawaban dan progres hanya terlihat oleh masing-masing peserta. Setelah seluruh TTS berhasil diselesaikan, seluruh papan akan berubah hijau.</p>
     <div id="ttsWinner" class="tts-winner" hidden></div>
+  </section>
+
+  <section class="panel tts-player tts-board-panel">
+    <div class="tts-player-top">
+      <div class="tts-online-count" aria-live="polite">
+        <span class="tts-online-dot"></span>
+        <span><strong id="onlineCount">0</strong> PESERTA ONLINE</span>
+      </div>
+      <div><p class="eyebrow">LIVE CROSSWORD</p><h2>Papan Teka-Teki Silang</h2></div>
+      <div class="tts-live-status" id="boardStatus">MENGHUBUNGKAN...</div>
+    </div>
+    <div class="tts-grid-wrap"><div id="crossword" class="crossword" aria-label="Papan teka-teki silang"></div></div>
   </section>
 
   <section class="panel" id="ttsCluePanel" style="margin-bottom:16px">
