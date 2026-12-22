@@ -194,7 +194,7 @@ const TTS_ENTRIES = [
 ];
 const TTS_GIVEN = (() => {
   const given = {};
-  for (const entry of TTS_ENTRIES.filter(item => item.number === 12 && item.direction === "across")) {
+  for (const entry of TTS_ENTRIES.filter(item => item.number === 10 && item.direction === "across")) {
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     for (let i = 0; i < entry.answer.length; i++) {
