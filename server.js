@@ -479,7 +479,7 @@ async function ensureTgSchema() {
         image_type varchar(40) not null,
         answer varchar(100) not null,
         accepted_answers jsonb not null default '[]'::jsonb,
-        zoom_level integer not null default 4,
+        zoom_level integer not null default 8,
         status text not null default 'open' check (status in ('open','won','closed')),
         winner_username varchar(40),
         winner_at timestamptz,
@@ -590,7 +590,7 @@ app.post("/api/admin/tebak-gambar/rounds", adminOnly, async (req, res) => {
       await client.query("begin");
       await client.query("update public.tg_rounds set status='closed' where status='open'");
       const { rows } = await client.query(
-        "insert into public.tg_rounds (image_data,image_type,answer,accepted_answers,clue,focus_x,focus_y,zoom_level,status) values ($1,$2,$3,$4::jsonb,$5,$6,$7,4,'open') returning id,zoom_level,status,created_at",
+        "insert into public.tg_rounds (image_data,image_type,answer,accepted_answers,clue,focus_x,focus_y,zoom_level,status) values ($1,$2,$3,$4::jsonb,$5,$6,$7,8,'open') returning id,zoom_level,status,created_at",
         [imageData,imageType,answer,JSON.stringify(accepted),clue,focusX,focusY]
       );
       const numbered = await client.query("select count(*)::int as round_number from public.tg_rounds where id <= $1", [rows[0].id]);
@@ -621,7 +621,7 @@ app.post("/api/admin/tebak-gambar/new-session", adminOnly, async (_req, res) => 
   try {
     await ensureTgSchema();
     const { rowCount } = await pool.query(
-      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=4 where status='won'"
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where status='won'"
     );
     res.json({ ok: true, clearedWinners: rowCount });
   } catch (error) {
@@ -635,7 +635,7 @@ app.post("/api/admin/tebak-gambar/replay-winner", adminOnly, async (req, res) =>
   try {
     await ensureTgSchema();
     const { rows } = await pool.query(
-      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=4 where id=$1 and status='won' returning id, status, zoom_level",
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where id=$1 and status='won' returning id, status, zoom_level",
       [id]
     );
     if (!rows.length) return res.status(409).json({ error: "Pemenang tidak ditemukan atau ronde sudah dibuka kembali." });
