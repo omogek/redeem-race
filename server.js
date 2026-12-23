@@ -495,6 +495,15 @@ async function ensureTgSchema() {
       await pool.query("alter table public.tg_rounds add column if not exists clue varchar(250) not null default ''");
       await pool.query("alter table public.tg_rounds add column if not exists focus_x integer not null default 50");
       await pool.query("alter table public.tg_rounds add column if not exists focus_y integer not null default 50");
+      await pool.query(`create table if not exists public.tg_answer_attempts (
+        id bigserial primary key,
+        round_id bigint not null references public.tg_rounds(id) on delete cascade,
+        username_key varchar(40) not null,
+        device_id varchar(80) not null,
+        attempted_at timestamptz not null default now()
+      )`);
+      await pool.query("create index if not exists tg_answer_attempts_round_username_idx on public.tg_answer_attempts (round_id, username_key)");
+      await pool.query("create index if not exists tg_answer_attempts_round_device_idx on public.tg_answer_attempts (round_id, device_id, attempted_at desc)");
       await pool.query("delete from public.tg_rounds where id = 1");
     })().catch(error => { tgSchemaReady = null; throw error; });
   }
@@ -550,9 +559,12 @@ app.post("/api/tebak-gambar/heartbeat", async (req, res) => {
 });
 app.post("/api/tebak-gambar/answer", async (req, res) => {
   const username = cleanText(req.body.username, 40);
+  const usernameKey = username.toLocaleLowerCase("id-ID");
   const answer = tgNormalize(req.body.answer);
   const roundId = Number(req.body.roundId);
-  if (!username || !answer || !Number.isSafeInteger(roundId)) return res.status(400).json({ status: "INVALID", error: "Username dan jawaban wajib diisi." });
+  const deviceId = req.body.deviceId;
+  if (!username || !answer || !Number.isSafeInteger(roundId) || !validParticipantId(deviceId))
+    return res.status(400).json({ status: "INVALID", error: "Username, jawaban, dan ID perangkat wajib diisi." });
   let client;
   try {
     await ensureTgSchema();
@@ -563,11 +575,50 @@ app.post("/api/tebak-gambar/answer", async (req, res) => {
     const round = found.rows[0];
     if (round.status === "won") { await client.query("commit"); return res.status(409).json({ status: "WON", winner: round.winner_username }); }
     if (round.status !== "open") { await client.query("commit"); return res.status(409).json({ status: "CLOSED" }); }
+
+    const recent = await client.query(
+      "select extract(epoch from (now()-max(attempted_at)))*1000 as elapsed_ms from public.tg_answer_attempts where round_id=$1 and device_id=$2",
+      [roundId, deviceId]
+    );
+    const elapsedMs = recent.rows[0]?.elapsed_ms == null ? null : Number(recent.rows[0].elapsed_ms);
+    if (elapsedMs !== null && elapsedMs < 2000) {
+      await client.query("commit");
+      return res.json({ status: "TOO_FAST", remainingMs: Math.ceil(2000-elapsedMs), error: "Tunggu 2 detik sebelum mengirim jawaban berikutnya." });
+    }
+
+    const counts = await client.query(
+      `select
+        (select count(*)::int from public.tg_answer_attempts where round_id=$1 and username_key=$2) as username_count,
+        (select count(*)::int from public.tg_answer_attempts where round_id=$1 and device_id=$3) as device_count`,
+      [roundId, usernameKey, deviceId]
+    );
+    const usernameCount = counts.rows[0].username_count;
+    const deviceCount = counts.rows[0].device_count;
+    if (usernameCount >= 5 || deviceCount >= 5) {
+      await client.query("commit");
+      return res.json({
+        status: "LIMIT",
+        remaining: 0,
+        error: usernameCount >= 5
+          ? "Batas 5 percobaan untuk username ini sudah habis pada ronde ini."
+          : "Batas 5 percobaan dari perangkat ini sudah habis pada ronde ini."
+      });
+    }
+
+    await client.query(
+      "insert into public.tg_answer_attempts (round_id,username_key,device_id) values ($1,$2,$3)",
+      [roundId, usernameKey, deviceId]
+    );
     const accepted = [round.answer, ...(round.accepted_answers || [])].map(tgNormalize);
-    if (!accepted.includes(answer)) { await client.query("commit"); return res.status(400).json({ status: "WRONG", error: "Jawaban belum tepat. Coba lagi!" }); }
+    const correct = accepted.includes(answer);
+    const remaining = Math.max(0, Math.min(5-(usernameCount+1), 5-(deviceCount+1)));
+    if (!correct) {
+      await client.query("commit");
+      return res.json({ status: "WRONG", remaining, error: "Jawaban belum tepat. Sisa percobaan: " + remaining + "." });
+    }
     await client.query("update public.tg_rounds set status='won', winner_username=$2, winner_at=now() where id=$1", [roundId, username]);
     await client.query("commit");
-    res.json({ status: "SUCCESS", winner: username });
+    res.json({ status: "SUCCESS", winner: username, remaining });
   } catch (e) {
     if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error(e); res.status(500).json({ status: "ERROR", error: "Gagal memeriksa jawaban." });
@@ -620,6 +671,7 @@ app.delete("/api/admin/tebak-gambar/rounds/:id", adminOnly, async (req, res) => 
 app.post("/api/admin/tebak-gambar/new-session", adminOnly, async (_req, res) => {
   try {
     await ensureTgSchema();
+    await pool.query("delete from public.tg_answer_attempts where round_id in (select id from public.tg_rounds where status='won')");
     const { rowCount } = await pool.query(
       "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where status='won'"
     );
@@ -634,6 +686,7 @@ app.post("/api/admin/tebak-gambar/replay-winner", adminOnly, async (req, res) =>
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "Ronde tidak valid." });
   try {
     await ensureTgSchema();
+    await pool.query("delete from public.tg_answer_attempts where round_id=$1", [id]);
     const { rows } = await pool.query(
       "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where id=$1 and status='won' returning id, status, zoom_level",
       [id]
