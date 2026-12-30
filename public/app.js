@@ -1,4 +1,12 @@
 let roundsCache=[];let adminRoundsCache=[];let adminPassword="";const participantNames=new Map();
+let redeemParticipantId=localStorage.getItem("omogek_redeem_participant_id");
+if(!redeemParticipantId){redeemParticipantId=(crypto.randomUUID?crypto.randomUUID():"r"+Date.now()+Math.random().toString(36).slice(2)).replace(/[^a-zA-Z0-9_-]/g,"");localStorage.setItem("omogek_redeem_participant_id",redeemParticipantId)}
+let redeemUsername=localStorage.getItem("omogek_redeem_username")||"";
+async function sendRedeemHeartbeat(){
+ if(!redeemUsername.trim())return;
+ try{await fetch("/api/redeem/heartbeat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({participantId:redeemParticipantId,username:redeemUsername.trim()})})}catch(_){}
+}
+
 const $=id=>document.getElementById(id);
 function toast(message,error=false){const el=$("toast");el.textContent=message;el.className=error?"error":"";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3200)}
 async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(adminPassword?{"x-admin-password":adminPassword}:{}),...(options.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||"Permintaan gagal.");return data}
@@ -40,7 +48,7 @@ document.addEventListener("input",e=>{
     .catch(()=>{field.classList.remove("correct");});
   }
  }
- if(e.target.matches('.entry input[name="username"]'))participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value);
+ if(e.target.matches('.entry input[name="username"]')){participantNames.set(String(e.target.closest(".entry").dataset.round),e.target.value);redeemUsername=e.target.value.trim();if(redeemUsername){localStorage.setItem("omogek_redeem_username",redeemUsername);sendRedeemHeartbeat()}}
  if(e.target.matches('.entry input[name="codePart"]')&&e.target.value.length===4){
   const parts=[...e.target.closest(".code-fields").querySelectorAll('input[name="codePart"]')];
   const index=parts.indexOf(e.target);
@@ -65,6 +73,7 @@ document.addEventListener("drop",e=>{if(e.target.matches(participantInputSelecto
 document.addEventListener("beforeinput",e=>{if(e.target.matches(participantInputSelector)&&e.inputType==="insertFromPaste")e.preventDefault()},true);
 document.addEventListener("contextmenu",e=>{if(e.target.matches(participantInputSelector))e.preventDefault()},true);
 document.addEventListener("focusout",e=>{
+ if(e.target.matches('.entry input[name="username"]')){redeemUsername=e.target.value.trim();if(redeemUsername){localStorage.setItem("omogek_redeem_username",redeemUsername);sendRedeemHeartbeat()}}
  if(e.target.matches(".entry input")&&!e.relatedTarget?.closest(".entry"))setTimeout(()=>refresh(),0);
 });
 document.addEventListener("submit",async e=>{if(!e.target.matches(".entry"))return;e.preventDefault();const form=e.target;const btn=form.querySelector("button");btn.disabled=true;try{const result=await api("/api/submit",{method:"POST",body:JSON.stringify({roundId:Number(form.dataset.round),username:form.username.value,code:[...form.querySelectorAll('input[name="codePart"]')].map(input=>input.value).join("-")})});toast(result.message);await refresh()}catch(err){toast(err.message,true);await refresh()}finally{btn.disabled=false}});
@@ -78,7 +87,18 @@ $("generateCode").onclick=()=>{
  fields.forEach((input,i)=>input.value=code.slice(i*4,i*4+4).join(""));
  toast("Kode acak berhasil dibuat.");
 };
-$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+async function refreshRedeemAdminOnline(){
+ if($("adminArea").hidden)return;
+ try{
+  const data=await api("/api/admin/redeem/online");
+  $("redeemAdminOnlineCount").textContent=data.count+" peserta";
+  $("redeemAdminOnlineHint").textContent="Diperbarui otomatis setiap 10 detik. Peserta dianggap online jika aktif dalam 45 detik terakhir.";
+  const list=$("redeemAdminOnlineList");list.replaceChildren();
+  if(!data.participants.length){const li=document.createElement("li");li.textContent="Belum ada peserta online.";list.append(li)}
+  else data.participants.forEach(person=>{const li=document.createElement("li");li.textContent=person.username;list.append(li)});
+ }catch(e){$("redeemAdminOnlineHint").textContent=e.message;$("redeemAdminOnlineList").replaceChildren()}
+}
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 async function loadAdminRounds(){
  try{const data=await api("/api/admin/rounds");adminRoundsCache=data.rounds||[];renderAdmin()}
@@ -112,4 +132,4 @@ $("adminRounds").onclick=async e=>{
  try{await api(`/api/admin/rounds/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});toast("Status ronde diperbarui.");await refresh()}
  catch(err){toast(err.message,true)}
 };
-refresh();setInterval(refresh,3000);
+refresh();sendRedeemHeartbeat();setInterval(refresh,3000);setInterval(sendRedeemHeartbeat,20000);setInterval(refreshRedeemAdminOnline,10000);
