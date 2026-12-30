@@ -76,6 +76,13 @@
       <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Admin password">
       <button id="resetBoard" class="secondary" type="button">RESET PAPAN TTS</button>
     </div>
+    <div class="tts-online-admin" style="margin-top:18px;padding:16px;border:1px solid #34445b;border-radius:12px;background:#101a28">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+        <strong>PESERTA SEDANG ONLINE</strong><span id="adminOnlineCount">0 peserta</span>
+      </div>
+      <p class="muted" id="adminOnlineHint">Masukkan password admin untuk melihat daftar peserta.</p>
+      <ul id="adminOnlineList" style="margin:10px 0 0;padding-left:22px"></ul>
+    </div>
   </details>
   <footer>OMOGEK QUIZ HUB · TTS CHALLENGE</footer>
 </main>
@@ -107,6 +114,10 @@
   $("playerName").addEventListener("change", () => {
     const name = getName();
     if (name) localStorage.setItem("omogek_tts_username", name);
+    sendHeartbeat();
+  });
+  $("playerName").addEventListener("input", () => {
+    if (getName()) sendHeartbeat();
   });
 
   function buildGrid(data) {
@@ -404,7 +415,7 @@
       await fetch("/api/tts/heartbeat", {
         method: "POST",
         headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({participantId}),
+        body: JSON.stringify({participantId, username:getName()}),
         keepalive: true
       });
     } catch (_) {}
@@ -417,6 +428,41 @@
       $("onlineCount").textContent = Number(data.count || 0).toLocaleString("id-ID");
     } catch (_) {}
   }
+  async function refreshAdminOnline() {
+    const panel = document.querySelector(".tts-admin");
+    if (!panel || !panel.open) return;
+    const password = $("adminPassword").value;
+    if (!password) {
+      $("adminOnlineHint").textContent = "Masukkan password admin untuk melihat daftar peserta.";
+      $("adminOnlineList").replaceChildren();
+      return;
+    }
+    try {
+      const response = await fetch("/api/admin/tts/online", {
+        cache:"no-store", headers:{"x-admin-password":password}
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Gagal memuat peserta online.");
+      $("adminOnlineCount").textContent = data.count + " peserta";
+      $("adminOnlineHint").textContent = "Diperbarui otomatis setiap 10 detik. Peserta dianggap online jika aktif dalam 45 detik terakhir.";
+      const list = $("adminOnlineList");
+      list.replaceChildren();
+      if (!data.participants.length) {
+        const li = document.createElement("li"); li.textContent = "Belum ada peserta online."; list.append(li);
+      } else {
+        data.participants.forEach(person => {
+          const li = document.createElement("li");
+          li.textContent = person.username || "Tanpa nama";
+          list.append(li);
+        });
+      }
+    } catch (error) {
+      $("adminOnlineHint").textContent = error.message;
+      $("adminOnlineList").replaceChildren();
+    }
+  }
+  document.querySelector(".tts-admin").addEventListener("toggle", refreshAdminOnline);
+  $("adminPassword").addEventListener("input", refreshAdminOnline);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       sendHeartbeat();
