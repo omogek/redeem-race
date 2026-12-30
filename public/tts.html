@@ -116,9 +116,6 @@
     if (name) localStorage.setItem("omogek_tts_username", name);
     sendHeartbeat();
   });
-  $("playerName").addEventListener("input", () => {
-    if (getName()) sendHeartbeat();
-  });
 
   function buildGrid(data) {
     const starts = new Map();
@@ -463,6 +460,7 @@
   }
   document.querySelector(".tts-admin").addEventListener("toggle", refreshAdminOnline);
   $("adminPassword").addEventListener("input", refreshAdminOnline);
+  setInterval(refreshAdminOnline, 10000);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
       sendHeartbeat();
