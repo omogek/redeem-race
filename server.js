@@ -296,13 +296,13 @@ function ttsCompletedWords(letters) {
     return [...entry.answer].every((ch, i) =>
       allLetters[(entry.row + dr * i) + "," + (entry.col + dc * i)] === ch
     );
-  }).map(entry => entry.number);
+  }).map(entry => entry.direction + ":" + entry.number);
 }
 function ttsPublicState(row, letters = {}) {
   const completedWords = ttsCompletedWords(letters);
   const completedCells = new Set();
   for (const entry of TTS_ENTRIES) {
-    if (!completedWords.includes(entry.number)) continue;
+    if (!completedWords.includes(entry.direction + ":" + entry.number)) continue;
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     for (let i = 0; i < entry.answer.length; i++) {
