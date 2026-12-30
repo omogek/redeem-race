@@ -180,22 +180,25 @@ app.post("/api/admin/rounds/:id/:action", adminOnly, async (req, res) => {
 
 
 
-// OMOGEK TTS: crossword layout from the supplied 13 x 12 board.
+// OMOGEK TTS: ronde baru berdasarkan papan 13 x 13 dari pengguna.
 const TTS_ENTRIES = [
-  { number: 1, direction: "down", clue: "Ehsen", answer: "JEJAK", row: 0, col: 7 },
-  { number: 2, direction: "down", clue: "Kak Ros", answer: "LILIN", row: 0, col: 9 },
-  { number: 3, direction: "across", clue: "Ada di Lobby", answer: "PETI", row: 1, col: 6 },
-  { number: 4, direction: "down", clue: "Iping", answer: "STAMINA", row: 3, col: 5 },
-  { number: 5, direction: "down", clue: "Topeng", answer: "JARJOT", row: 4, col: 1 },
-  { number: 6, direction: "across", clue: "Revive", answer: "TOKEN", row: 4, col: 5 },
-  { number: 7, direction: "across", clue: "Ada di dapur", answer: "TANGGA", row: 5, col: 0 },
-  { number: 8, direction: "down", clue: "Ada di safe zone", answer: "GEMBOK", row: 5, col: 3 },
-  { number: 9, direction: "across", clue: "1000 koin", answer: "MOTOR", row: 6, col: 5 },
-  { number: 10, direction: "across", clue: "CLUE", answer: "OPAH", row: 9, col: 3 }
+  { number: 1, direction: "across", clue: "Ada di Level 9", answer: "KOLAM", row: 0, col: 1 },
+  { number: 2, direction: "down", clue: "Level 9", answer: "MERAYAP", row: 0, col: 5 },
+  { number: 3, direction: "down", clue: "PETAPETA", answer: "PETAPETA", row: 0, col: 8 },
+  { number: 4, direction: "down", clue: "Level 14", answer: "ORIGAMI", row: 1, col: 10 },
+  { number: 5, direction: "across", clue: "Level 14", answer: "BERPUTAR", row: 2, col: 3 },
+  { number: 6, direction: "across", clue: "Ada di level 12", answer: "LUKISAN", row: 5, col: 0 },
+  { number: 6, direction: "down", clue: "Ada di Level 14", answer: "LILIN", row: 5, col: 0 },
+  { number: 7, direction: "down", clue: "Level 1", answer: "KOTAK", row: 5, col: 2 },
+  { number: 8, direction: "across", clue: "Level 14", answer: "TAMAT", row: 6, col: 8 },
+  { number: 9, direction: "down", clue: "Level 13", answer: "BUKU", row: 8, col: 5 },
+  { number: 10, direction: "across", clue: "Ada di level 9", answer: "KASUR", row: 9, col: 2 },
+  { number: 11, direction: "down", clue: "Level 3", answer: "ASAP", row: 9, col: 3 },
+  { number: 12, direction: "across", clue: "Level 14", answer: "JATUH", row: 11, col: 2 }
 ];
 const TTS_GIVEN = (() => {
   const given = {};
-  for (const entry of TTS_ENTRIES.filter(item => item.number === 10 && item.direction === "across")) {
+  for (const entry of TTS_ENTRIES.filter(item => item.number === 3 && item.direction === "down")) {
     const dr = entry.direction === "down" ? 1 : 0;
     const dc = entry.direction === "across" ? 1 : 0;
     for (let i = 0; i < entry.answer.length; i++) {
@@ -205,7 +208,7 @@ const TTS_GIVEN = (() => {
   return given;
 })();
 const TTS_ROWS = 13;
-const TTS_COLS = 12;
+const TTS_COLS = 13;
 const TTS_CELLS = (() => {
   const cells = {};
   for (const entry of TTS_ENTRIES) {
@@ -254,7 +257,7 @@ async function ensureTtsTable() {
           "select layout_version, status, winner_username, winner_at from public.tts_board where id=1 for update"
         );
         const board = current.rows[0];
-        if (board && Number(board.layout_version) < 11) {
+        if (board && Number(board.layout_version) < 12) {
           if (board.status === "claimed" && board.winner_username) {
             await client.query(
               "insert into public.tts_winners (username, winner_at, puzzle_version) values ($1,$2,$3)",
@@ -263,7 +266,7 @@ async function ensureTtsTable() {
           }
           await client.query("delete from public.tts_entries");
           await client.query(
-            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=11, updated_at=now() where id=1"
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=12, updated_at=now() where id=1"
           );
         }
         await client.query("commit");
@@ -307,7 +310,7 @@ function ttsPublicState(row, letters = {}) {
     }
   }
   return {
-    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 11, cells: Object.keys(TTS_CELLS),
+    rows: TTS_ROWS, cols: TTS_COLS, layoutVersion: 12, cells: Object.keys(TTS_CELLS),
     letters: { ...TTS_GIVEN, ...letters }, fixedCells: Object.keys(TTS_GIVEN), status: row.status, winner: row.winner_username, winnerAt: row.winner_at,
     total: Object.keys(TTS_CELLS).length - Object.keys(TTS_GIVEN).length, filled: Object.keys(letters).filter(key => !TTS_GIVEN.hasOwnProperty(key)).length,
     completedWords, completedCells: [...completedCells],
