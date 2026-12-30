@@ -47,6 +47,38 @@ function cleanText(value, max = 80) {
 }
 
 app.post("/api/admin/verify", adminOnly, (_req, res) => res.json({ ok: true }));
+let redeemPresenceReady;
+async function ensureRedeemPresence() {
+  if (!redeemPresenceReady) {
+    redeemPresenceReady = pool.query(`create table if not exists public.redeem_presence (
+      participant_id varchar(80) primary key,
+      username varchar(40) not null,
+      last_seen timestamptz not null default now()
+    )`).then(()=>pool.query("create index if not exists redeem_presence_last_seen_idx on public.redeem_presence (last_seen)"))
+      .catch(error=>{redeemPresenceReady=null;throw error;});
+  }
+  return redeemPresenceReady;
+}
+app.post("/api/redeem/heartbeat", async (req,res)=>{
+  const participantId=req.body.participantId;
+  const username=cleanText(req.body.username,40);
+  if(!validParticipantId(participantId)||!username)return res.status(400).json({error:"ID dan username peserta wajib diisi."});
+  try{
+    await ensureRedeemPresence();
+    await pool.query("insert into public.redeem_presence (participant_id,username,last_seen) values ($1,$2,now()) on conflict (participant_id) do update set username=excluded.username,last_seen=now()",[participantId,username]);
+    const {rows}=await pool.query("select count(*)::int as count from public.redeem_presence where last_seen >= now() - interval '45 seconds'");
+    res.json({count:rows[0].count});
+  }catch(e){console.error(e);res.status(500).json({error:"Gagal memperbarui peserta online."});}
+});
+app.get("/api/admin/redeem/online",adminOnly,async(_req,res)=>{
+  try{
+    await ensureRedeemPresence();
+    const {rows}=await pool.query("select username from public.redeem_presence where last_seen >= now() - interval '45 seconds' order by lower(username) asc,last_seen desc");
+    const participants=rows.map(row=>({username:row.username||"Peserta"}));
+    res.json({count:participants.length,participants});
+  }catch(e){console.error(e);res.status(500).json({error:"Gagal memuat daftar peserta online."});}
+});
+
 
 // Secret answer keys are available only to authenticated admins.
 app.get("/api/admin/rounds", adminOnly, async (_req, res) => {
@@ -576,6 +608,14 @@ app.post("/api/tebak-gambar/heartbeat", async (req, res) => {
     const { rows } = await pool.query("select count(*)::int as count from public.tg_presence where last_seen >= now() - interval '45 seconds'");
     res.json({ count: rows[0].count });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memperbarui peserta online." }); }
+});
+app.get("/api/admin/tebak-gambar/online", adminOnly, async (_req, res) => {
+  try {
+    await ensureTgSchema();
+    const { rows } = await pool.query("select username from public.tg_presence where last_seen >= now() - interval '45 seconds' order by lower(username) asc, last_seen desc");
+    const participants = rows.map(row => ({ username: row.username || "Peserta" }));
+    res.json({ count: participants.length, participants });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat daftar peserta online." }); }
 });
 app.post("/api/tebak-gambar/answer", async (req, res) => {
   const username = cleanText(req.body.username, 40);
