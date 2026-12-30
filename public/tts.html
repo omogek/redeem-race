@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#080b12">
   <title>OMOGEK TTS · Crossword Challenge</title>
-  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/style.css?v=tts-controls-3">
 <style>
 .tts-self-reset-row{display:flex;justify-content:flex-end;margin:10px 0 4px}
 #resetMyAnswers{font-size:12px;padding:9px 14px}
@@ -36,7 +36,7 @@
   </section>
 
   <section class="panel tts-player tts-board-panel">
-  <section class="panel tts-player tts-controls-panel">
+  <div class="tts-controls-panel" style="display:block!important;visibility:visible!important;position:relative;width:100%;margin:0 0 24px;padding:18px 16px;border:1px solid #34445b;border-radius:14px;background:#101a28;">
     <label class="tts-name-label" for="playerName">NAMA PESERTA</label>
     <input id="playerName" maxlength="40" autocomplete="nickname" placeholder="Masukkan username kamu">
     <div class="tts-progress-line">
@@ -47,7 +47,7 @@
     <div class="tts-self-reset-row"><button id="resetMyAnswers" class="secondary" type="button">HAPUS JAWABAN SAYA</button></div>
     <p class="tts-hint">Ketik satu huruf pada kotak dan kursor otomatis berpindah ke kotak berikutnya. Jawaban dan progres hanya terlihat oleh masing-masing peserta. Setelah seluruh TTS berhasil diselesaikan, seluruh papan akan berubah hijau.</p>
     <div id="ttsWinner" class="tts-winner" hidden></div>
-  </section>
+  </div>
 
     <div class="tts-player-top">
       <div class="tts-online-count" aria-live="polite">
