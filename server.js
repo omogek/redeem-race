@@ -29,6 +29,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 app.get("/redeem", (_req, res) => res.sendFile(path.join(__dirname, "public", "redeem.html")));
 app.get("/admin", (_req, res) => res.redirect(302, "/redeem#admin"));
 app.get("/tts", (_req, res) => res.sendFile(path.join(__dirname, "public", "tts.html")));
+app.get("/cari-kata", (_req, res) => res.sendFile(path.join(__dirname, "public", "cari-kata.html")));
 app.get(["/tebak-gambar", "/tebak-gambar/admin"], (_req, res) => res.sendFile(path.join(__dirname, "public", "tebak-gambar.html")));
 
 function adminOnly(req, res, next) {
