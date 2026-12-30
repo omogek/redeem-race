@@ -778,11 +778,12 @@ app.post("/api/cari-kata/claim",async(req,res)=>{
     if(!found.rowCount){await client.query("rollback");return res.status(404).json({error:"Ronde tidak ditemukan."});}
     const round=found.rows[0];if(round.status!=="open"){await client.query("commit");return res.status(409).json({status:"CLOSED",error:"Ronde sudah ditutup."});}
     const words=(round.words||[]).map(x=>String(x).toUpperCase());
-    if(!words.includes(word)){await client.query("commit");return res.json({status:"WRONG"});}
+    const canonicalWord=words.find(w=>w===word||w.split("").reverse().join("")===word);
+    if(!canonicalWord){await client.query("commit");return res.json({status:"WRONG"});}
     const prior=await client.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2 for update",[roundId,usernameKey]);
     const current=prior.rows[0]?.found_words||[];
-    if(current.includes(word)){await client.query("commit");return res.json({status:"ALREADY_FOUND",foundWords:current});}
-    const updated=[...current,word];
+    if(current.includes(canonicalWord)){await client.query("commit");return res.json({status:"ALREADY_FOUND",foundWords:current});}
+    const updated=[...current,canonicalWord];
     await client.query("insert into public.word_search_progress(round_id,username_key,username,found_words) values($1,$2,$3,$4::jsonb) on conflict(round_id,username_key) do update set username=excluded.username,found_words=excluded.found_words,updated_at=now()",[roundId,usernameKey,username,JSON.stringify(updated)]);
     const complete=words.every(w=>updated.includes(w));
     if(complete){
