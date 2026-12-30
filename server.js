@@ -719,6 +719,97 @@ app.post("/api/admin/tebak-gambar/close", adminOnly, async (req, res) => {
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal menutup ronde." }); }
 });
 
+
+/* OMOGEK Cari Kata - shared word-search rounds with per-player progress. */
+let wordSearchSchemaReady;
+async function ensureWordSearchSchema(){
+  if(!wordSearchSchemaReady){
+    wordSearchSchemaReady=(async()=>{
+      await pool.query(`create table if not exists public.word_search_rounds(
+        id bigserial primary key,title varchar(60) not null,words jsonb not null,grid jsonb not null,
+        status text not null default 'open' check(status in ('open','won','closed')),
+        winner_username varchar(40),winner_at timestamptz,created_at timestamptz not null default now()
+      )`);
+      await pool.query(`create table if not exists public.word_search_progress(
+        round_id bigint not null references public.word_search_rounds(id) on delete cascade,
+        username_key varchar(40) not null,username varchar(40) not null,found_words jsonb not null default '[]'::jsonb,
+        updated_at timestamptz not null default now(),primary key(round_id,username_key)
+      )`);
+    })().catch(e=>{wordSearchSchemaReady=null;throw e;});
+  }
+  return wordSearchSchemaReady;
+}
+function makeWordGrid(words){
+  const size=12,grid=Array.from({length:size},()=>Array(size).fill(''));
+  const dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for(const word of [...words].sort((a,b)=>b.length-a.length)){
+    let placed=false;
+    for(let attempt=0;attempt<500&&!placed;attempt++){
+      const [dr,dc]=dirs[Math.floor(Math.random()*dirs.length)];
+      const r=Math.floor(Math.random()*size),c=Math.floor(Math.random()*size);
+      const er=r+dr*(word.length-1),ec=c+dc*(word.length-1);
+      if(er<0||er>=size||ec<0||ec>=size)continue;
+      let ok=true;for(let i=0;i<word.length;i++){const ch=grid[r+dr*i][c+dc*i];if(ch&&ch!==word[i]){ok=false;break}}
+      if(!ok)continue;for(let i=0;i<word.length;i++)grid[r+dr*i][c+dc*i]=word[i];placed=true;
+    }
+    if(!placed)throw new Error("Kata terlalu panjang atau papan tidak cukup. Kurangi jumlah kata.");
+  }
+  const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(!grid[r][c])grid[r][c]=alphabet[Math.floor(Math.random()*alphabet.length)];
+  return grid;
+}
+app.get("/api/cari-kata/state",async(_req,res)=>{
+  try{await ensureWordSearchSchema();const {rows}=await pool.query("select id,title,words,grid,status,winner_username,winner_at from public.word_search_rounds where status in ('open','won') order by id desc limit 1");res.json({round:rows[0]||null});}
+  catch(e){console.error(e);res.status(500).json({error:"Gagal memuat ronde cari kata."});}
+});
+app.get("/api/cari-kata/progress",async(req,res)=>{
+  const roundId=Number(req.query.roundId),username=cleanText(req.query.username,40).toLocaleLowerCase("id-ID");
+  if(!Number.isSafeInteger(roundId)||!username)return res.status(400).json({error:"Data peserta tidak valid."});
+  try{await ensureWordSearchSchema();const {rows}=await pool.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2",[roundId,username]);res.json({foundWords:rows[0]?.found_words||[]});}
+  catch(e){console.error(e);res.status(500).json({error:"Gagal memuat progress."});}
+});
+app.post("/api/cari-kata/claim",async(req,res)=>{
+  const roundId=Number(req.body.roundId),username=cleanText(req.body.username,40),usernameKey=username.toLocaleLowerCase("id-ID"),word=cleanText(req.body.word,20).toUpperCase().replace(/[^A-Z]/g,"");
+  if(!Number.isSafeInteger(roundId)||!username||word.length<2)return res.status(400).json({error:"Username atau pilihan kata tidak valid."});
+  let client;
+  try{
+    await ensureWordSearchSchema();client=await pool.connect();await client.query("begin");
+    const found=await client.query("select id,words,status,winner_username from public.word_search_rounds where id=$1 for update",[roundId]);
+    if(!found.rowCount){await client.query("rollback");return res.status(404).json({error:"Ronde tidak ditemukan."});}
+    const round=found.rows[0];if(round.status!=="open"){await client.query("commit");return res.status(409).json({status:"CLOSED",error:"Ronde sudah ditutup."});}
+    const words=(round.words||[]).map(x=>String(x).toUpperCase());
+    if(!words.includes(word)){await client.query("commit");return res.json({status:"WRONG"});}
+    const prior=await client.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2 for update",[roundId,usernameKey]);
+    const current=prior.rows[0]?.found_words||[];
+    if(current.includes(word)){await client.query("commit");return res.json({status:"ALREADY_FOUND",foundWords:current});}
+    const updated=[...current,word];
+    await client.query("insert into public.word_search_progress(round_id,username_key,username,found_words) values($1,$2,$3,$4::jsonb) on conflict(round_id,username_key) do update set username=excluded.username,found_words=excluded.found_words,updated_at=now()",[roundId,usernameKey,username,JSON.stringify(updated)]);
+    const complete=words.every(w=>updated.includes(w));
+    if(complete){
+      await client.query("update public.word_search_rounds set status='won',winner_username=$2,winner_at=now() where id=$1 and status='open'",[roundId,username]);
+      await client.query("commit");return res.json({status:"COMPLETE",foundWords:updated,winner:username});
+    }
+    await client.query("commit");return res.json({status:"CORRECT",foundWords:updated});
+  }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Gagal memvalidasi kata."});}
+  finally{if(client)client.release();}
+});
+app.post("/api/admin/cari-kata/rounds",adminOnly,async(req,res)=>{
+  const title=cleanText(req.body.title,60)||"Cari Kata";
+  const words=Array.isArray(req.body.words)?[...new Set(req.body.words.map(x=>cleanText(x,16).toUpperCase().replace(/[^A-Z]/g,"")).filter(x=>x.length>=2))].slice(0,12):[];
+  if(words.length<3)return res.status(400).json({error:"Masukkan minimal 3 kata yang berbeda."});
+  if(words.some(w=>w.length>12))return res.status(400).json({error:"Maksimal panjang setiap kata adalah 12 huruf."});
+  try{
+    await ensureWordSearchSchema();const grid=makeWordGrid(words);const client=await pool.connect();
+    try{await client.query("begin");await client.query("update public.word_search_rounds set status='closed' where status='open'");const {rows}=await client.query("insert into public.word_search_rounds(title,words,grid) values($1,$2::jsonb,$3::jsonb) returning id,title,words,grid,status,winner_username,winner_at",[title,JSON.stringify(words),JSON.stringify(grid)]);await client.query("commit");res.json({round:rows[0]});}
+    catch(e){try{await client.query("rollback")}catch(_){}throw e;}finally{client.release();}
+  }catch(e){console.error(e);res.status(500).json({error:e.message||"Gagal membuat ronde."});}
+});
+app.post("/api/admin/cari-kata/close",adminOnly,async(req,res)=>{
+  const id=Number(req.body.roundId);if(!Number.isSafeInteger(id))return res.status(400).json({error:"ID ronde tidak valid."});
+  try{await ensureWordSearchSchema();const {rows}=await pool.query("update public.word_search_rounds set status='closed' where id=$1 and status='open' returning id",[id]);if(!rows.length)return res.status(409).json({error:"Ronde tidak aktif."});res.json({ok:true});}
+  catch(e){console.error(e);res.status(500).json({error:"Gagal menutup ronde."});}
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 module.exports = app;
 
