@@ -740,6 +740,11 @@ async function ensureWordSearchSchema(){
   }
   return wordSearchSchemaReady;
 }
+function findWordCells(grid,foundWords){
+  const cells=new Set(),size=grid.length,dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for(const raw of foundWords){const word=String(raw).toUpperCase();for(let r=0;r<size;r++)for(let c=0;c<size;c++)for(const [dr,dc] of dirs){const er=r+dr*(word.length-1),ec=c+dc*(word.length-1);if(er<0||er>=size||ec<0||ec>=size)continue;let ok=true;for(let i=0;i<word.length;i++)if(grid[r+dr*i][c+dc*i]!==word[i]){ok=false;break}if(ok)for(let i=0;i<word.length;i++)cells.add((r+dr*i)+","+(c+dc*i));}}
+  return [...cells];
+}
 function makeWordGrid(words){
   const size=12,grid=Array.from({length:size},()=>Array(size).fill(''));
   const dirs=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[-1,1],[-1,-1]];
@@ -760,13 +765,13 @@ function makeWordGrid(words){
   return grid;
 }
 app.get("/api/cari-kata/state",async(_req,res)=>{
-  try{await ensureWordSearchSchema();const {rows}=await pool.query("select id,title,words,grid,status,winner_username,winner_at from public.word_search_rounds where status in ('open','won') order by id desc limit 1");res.json({round:rows[0]||null});}
+  try{await ensureWordSearchSchema();const {rows}=await pool.query("select id,title,jsonb_array_length(words)::int as word_count,grid,status,winner_username,winner_at from public.word_search_rounds where status in ('open','won') order by id desc limit 1");res.json({round:rows[0]||null});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat ronde cari kata."});}
 });
 app.get("/api/cari-kata/progress",async(req,res)=>{
   const roundId=Number(req.query.roundId),username=cleanText(req.query.username,40).toLocaleLowerCase("id-ID");
   if(!Number.isSafeInteger(roundId)||!username)return res.status(400).json({error:"Data peserta tidak valid."});
-  try{await ensureWordSearchSchema();const {rows}=await pool.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2",[roundId,username]);res.json({foundWords:rows[0]?.found_words||[]});}
+  try{await ensureWordSearchSchema();const {rows}=await pool.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2",[roundId,username]);const foundWords=rows[0]?.found_words||[];const round=await pool.query("select grid from public.word_search_rounds where id=$1",[roundId]);res.json({foundCount:foundWords.length,foundCells:round.rows[0]?findWordCells(round.rows[0].grid,foundWords):[]});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat progress."});}
 });
 app.post("/api/cari-kata/claim",async(req,res)=>{
@@ -783,15 +788,15 @@ app.post("/api/cari-kata/claim",async(req,res)=>{
     if(!canonicalWord){await client.query("commit");return res.json({status:"WRONG"});}
     const prior=await client.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2 for update",[roundId,usernameKey]);
     const current=prior.rows[0]?.found_words||[];
-    if(current.includes(canonicalWord)){await client.query("commit");return res.json({status:"ALREADY_FOUND",foundWords:current});}
+    if(current.includes(canonicalWord)){await client.query("commit");return res.json({status:"ALREADY_FOUND",foundCount:current.length,foundCells:findWordCells(round.grid,current)});}
     const updated=[...current,canonicalWord];
     await client.query("insert into public.word_search_progress(round_id,username_key,username,found_words) values($1,$2,$3,$4::jsonb) on conflict(round_id,username_key) do update set username=excluded.username,found_words=excluded.found_words,updated_at=now()",[roundId,usernameKey,username,JSON.stringify(updated)]);
     const complete=words.every(w=>updated.includes(w));
     if(complete){
       await client.query("update public.word_search_rounds set status='won',winner_username=$2,winner_at=now() where id=$1 and status='open'",[roundId,username]);
-      await client.query("commit");return res.json({status:"COMPLETE",foundWords:updated,winner:username});
+      await client.query("commit");return res.json({status:"COMPLETE",foundCount:updated.length,foundCells:findWordCells(round.grid,updated),winner:username});
     }
-    await client.query("commit");return res.json({status:"CORRECT",foundWords:updated});
+    await client.query("commit");return res.json({status:"CORRECT",foundCount:updated.length,foundCells:findWordCells(round.grid,updated)});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Gagal memvalidasi kata."});}
   finally{if(client)client.release();}
 });
