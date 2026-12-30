@@ -780,7 +780,7 @@ app.post("/api/cari-kata/claim",async(req,res)=>{
   let client;
   try{
     await ensureWordSearchSchema();client=await pool.connect();await client.query("begin");
-    const found=await client.query("select id,words,status,winner_username from public.word_search_rounds where id=$1 for update",[roundId]);
+    const found=await client.query("select id,words,grid,status,winner_username from public.word_search_rounds where id=$1 for update",[roundId]);
     if(!found.rowCount){await client.query("rollback");return res.status(404).json({error:"Ronde tidak ditemukan."});}
     const round=found.rows[0];if(round.status!=="open"){await client.query("commit");return res.status(409).json({status:"CLOSED",error:"Ronde sudah ditutup."});}
     const words=(round.words||[]).map(x=>String(x).toUpperCase());
