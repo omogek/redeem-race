@@ -56,6 +56,11 @@
 </form>
 <div class="tg-admin-actions"><button class="tg-close" id="newSessionButton" type="button">HAPUS LEADERBOARD</button><button class="tg-reveal" id="revealButton" type="button" disabled>PERJELAS GAMBAR</button><button class="tg-close" id="closeButton" type="button" disabled>TUTUP RONDE</button><button class="tg-close" id="deleteButton" type="button" disabled>HAPUS RONDE</button></div>
 <div class="tg-admin-status" id="adminStatus" aria-live="polite"></div>
+<div class="tg-online-admin" style="margin-top:18px;padding:15px;border:1px solid #34445c;border-radius:12px;background:#101a28">
+ <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><strong>PESERTA SEDANG ONLINE</strong><span id="tgAdminOnlineCount">0 peserta</span></div>
+ <p class="tg-note" id="tgAdminOnlineHint">Masukkan password admin untuk melihat daftar peserta.</p>
+ <ul id="tgAdminOnlineList" style="margin:10px 0 0;padding-left:22px"></ul>
+</div>
 </div>
 </details>
 <footer>OMOGEK TEBak GAMBAR · PLAY FAIR, HAVE FUN</footer>
@@ -94,6 +99,23 @@ function render(state){
 let refreshRunning=false,hasLoadedState=false;async function refresh(){if(refreshRunning)return;refreshRunning=true;try{let data;try{data=await api("/api/tebak-gambar/state")}catch(firstError){await new Promise(resolve=>setTimeout(resolve,900));data=await api("/api/tebak-gambar/state")}render(data);hasLoadedState=true}catch(e){if(!hasLoadedState){$("roundTitle").textContent="Menghubungkan ke server...";$("roundNote").textContent=e.message+" Halaman akan mencoba kembali otomatis."}else{$("roundNote").textContent="Koneksi sedang tidak stabil. Data ronde terakhir tetap ditampilkan; sistem sedang mencoba menyambungkan kembali."}}finally{refreshRunning=false}}
 async function refreshLeaderboard(){try{const data=await api("/api/tebak-gambar/leaderboard");const list=$("winnerList");const winners=Array.isArray(data.winners)?data.winners:[];$("winnerTotal").textContent=winners.length+" PEMENANG";list.replaceChildren();if(!winners.length){const empty=document.createElement("div");empty.className="tg-empty";empty.textContent="Belum ada pemenang. Jadilah yang pertama!";list.appendChild(empty);return}winners.forEach((winner,index)=>{const row=document.createElement("div");row.className="tg-winner-row";const rank=document.createElement("div");rank.className="tg-rank";rank.textContent="#"+(index+1);const info=document.createElement("div");const name=document.createElement("div");name.className="tg-winner-name";name.textContent=winner.winner_username||"Peserta";const meta=document.createElement("div");meta.className="tg-winner-meta";const date=winner.winner_at?new Date(winner.winner_at).toLocaleString("id-ID",{dateStyle:"medium",timeStyle:"short"}):"Waktu tidak tersedia";meta.textContent="RONDE #"+(winner.round_number||winner.id)+" · "+date;info.append(name,meta);const answer=document.createElement("div");answer.className="tg-winner-answer";answer.textContent=winner.answer||"";row.append(rank,info,answer);const replay=document.createElement("button");replay.type="button";replay.className="tg-replay-winner";replay.dataset.roundId=winner.id;replay.textContent="HAPUS PEMENANG & ULANGI RONDE";replay.hidden=!$("adminPassword").value.trim();row.appendChild(replay);list.appendChild(row)})}catch(e){if(!$("winnerList").children.length){$("winnerList").textContent="Leaderboard sementara tidak dapat dimuat."}}}
 async function heartbeat(){const username=$("playerName").value.trim()||"Peserta";try{const data=await api("/api/tebak-gambar/heartbeat",{method:"POST",body:JSON.stringify({participantId,username})});$("onlineCount").textContent=data.count}catch(e){}}
+async function refreshTgAdminOnline(){
+ const panel=document.querySelector(".tg-admin");if(!panel||!panel.open)return;
+ const password=$("adminPassword").value.trim();
+ if(!password){$("tgAdminOnlineHint").textContent="Masukkan password admin untuk melihat daftar peserta.";$("tgAdminOnlineList").replaceChildren();return}
+ try{
+  const data=await api("/api/admin/tebak-gambar/online",{headers:{"x-admin-password":password}});
+  $("tgAdminOnlineCount").textContent=data.count+" peserta";
+  $("tgAdminOnlineHint").textContent="Diperbarui otomatis setiap 10 detik. Peserta dianggap online jika aktif dalam 45 detik terakhir.";
+  const list=$("tgAdminOnlineList");list.replaceChildren();
+  if(!data.participants.length){const li=document.createElement("li");li.textContent="Belum ada peserta online.";list.append(li)}
+  else data.participants.forEach(person=>{const li=document.createElement("li");li.textContent=person.username;list.append(li)});
+ }catch(e){$("tgAdminOnlineHint").textContent=e.message;$("tgAdminOnlineList").replaceChildren()}
+}
+document.querySelector(".tg-admin").addEventListener("toggle",refreshTgAdminOnline);
+$("adminPassword").addEventListener("input",refreshTgAdminOnline);
+setInterval(refreshTgAdminOnline,10000);
+
 let uploadPreviewUrl=null,focusX=50,focusY=50,focusSize=32,previewZoom=false;
 function coverMetrics(frame,img){const fw=frame.clientWidth,fh=frame.clientHeight,nw=img.naturalWidth||fw,nh=img.naturalHeight||fh,scale=Math.max(fw/nw,fh/nh),rw=nw*scale,rh=nh*scale;return {fw,fh,rw,rh,left:(rw-fw)/2,top:(rh-fh)/2}}
 function sourceToFrame(x,y,frame,img){const m=coverMetrics(frame,img);return {x:(x/100*m.rw-m.left)/m.fw*100,y:(y/100*m.rh-m.top)/m.fh*100}}
