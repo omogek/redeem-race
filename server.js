@@ -764,6 +764,29 @@ function makeWordGrid(words){
   for(let r=0;r<size;r++)for(let c=0;c<size;c++)if(!grid[r][c])grid[r][c]=alphabet[Math.floor(Math.random()*alphabet.length)];
   return grid;
 }
+let wordSearchPresenceReady;
+async function ensureWordSearchPresence(){
+ if(!wordSearchPresenceReady){wordSearchPresenceReady=(async()=>{
+  await pool.query(`create table if not exists public.word_search_presence(round_id bigint not null references public.word_search_rounds(id) on delete cascade,participant_id varchar(80) not null,last_seen timestamptz not null default now(),primary key(round_id,participant_id))`);
+  await pool.query("create index if not exists word_search_presence_last_seen_idx on public.word_search_presence(round_id,last_seen)");
+ })().catch(e=>{wordSearchPresenceReady=null;throw e;});}
+ return wordSearchPresenceReady;
+}
+app.post("/api/cari-kata/heartbeat",async(req,res)=>{
+ const roundId=Number(req.body.roundId),participantId=req.body.participantId;
+ if(!Number.isSafeInteger(roundId)||!validParticipantId(participantId))return res.status(400).json({error:"Data peserta tidak valid."});
+ try{await ensureWordSearchSchema();await ensureWordSearchPresence();
+  const active=await pool.query("select id from public.word_search_rounds where id=$1 and status in ('open','won')",[roundId]);
+  if(!active.rowCount)return res.json({count:0});
+  await pool.query("insert into public.word_search_presence(round_id,participant_id,last_seen) values($1,$2,now()) on conflict(round_id,participant_id) do update set last_seen=now()",[roundId,participantId]);
+  const q=await pool.query("select count(*)::int as count from public.word_search_presence where round_id=$1 and last_seen>=now()-interval '45 seconds'",[roundId]);res.json({count:q.rows[0].count});
+ }catch(e){console.error(e);res.status(500).json({error:"Gagal memperbarui peserta online."});}
+});
+app.get("/api/admin/cari-kata/words",adminOnly,async(req,res)=>{
+ const roundId=Number(req.query.roundId);if(!Number.isSafeInteger(roundId))return res.status(400).json({error:"ID ronde tidak valid."});
+ try{await ensureWordSearchSchema();const q=await pool.query("select words from public.word_search_rounds where id=$1",[roundId]);if(!q.rows.length)return res.status(404).json({error:"Ronde tidak ditemukan."});res.json({words:q.rows[0].words||[]});}
+ catch(e){console.error(e);res.status(500).json({error:"Gagal memuat daftar kata admin."});}
+});
 app.get("/api/cari-kata/state",async(_req,res)=>{
   try{await ensureWordSearchSchema();const {rows}=await pool.query("select id,title,jsonb_array_length(words)::int as word_count,grid,status,winner_username,winner_at from public.word_search_rounds where status in ('open','won') order by id desc limit 1");res.json({round:rows[0]||null});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat ronde cari kata."});}
