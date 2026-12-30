@@ -327,8 +327,10 @@ async function ensureTtsPresenceTable() {
     ttsPresenceReady = (async () => {
       await pool.query(`create table if not exists public.tts_presence (
         participant_id varchar(80) primary key,
+        username varchar(40) not null default '',
         last_seen timestamptz not null default now()
       )`);
+      await pool.query("alter table public.tts_presence add column if not exists username varchar(40) not null default ''");
       await pool.query("create index if not exists tts_presence_last_seen_idx on public.tts_presence (last_seen)");
     })().catch(error => {
       ttsPresenceReady = null;
@@ -340,12 +342,13 @@ async function ensureTtsPresenceTable() {
 }
 app.post("/api/tts/heartbeat", async (req, res) => {
   const participantId = req.body.participantId;
+  const username = cleanText(req.body.username, 40);
   if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
   try {
     await ensureTtsPresenceTable();
     await pool.query(
-      "insert into public.tts_presence (participant_id,last_seen) values ($1,now()) on conflict (participant_id) do update set last_seen=now()",
-      [participantId]
+      "insert into public.tts_presence (participant_id,username,last_seen) values ($1,$2,now()) on conflict (participant_id) do update set username=case when $2 <> '' then $2 else public.tts_presence.username end,last_seen=now()",
+      [participantId, username]
     );
     // Stale presence rows are ignored by the time-windowed count; avoid a DELETE
     // on every heartbeat, which adds write load during a live quiz.
@@ -363,6 +366,19 @@ app.get("/api/tts/online", async (_req, res) => {
   } catch (e) {
     console.error(e);
     res.status(500).json({ error: "Gagal memuat jumlah peserta online." });
+  }
+});
+app.get("/api/admin/tts/online", adminOnly, async (_req, res) => {
+  try {
+    await ensureTtsPresenceTable();
+    const { rows } = await pool.query(
+      "select username from public.tts_presence where last_seen >= now() - interval '45 seconds' order by lower(username) asc, last_seen desc"
+    );
+    const participants = rows.map(row => ({ username: row.username || "Tanpa nama" }));
+    res.json({ count: participants.length, participants });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: "Gagal memuat daftar peserta online." });
   }
 });
 
