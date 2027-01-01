@@ -1265,7 +1265,10 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
   finally{if(client)client.release();}
 });
 app.get("/api/coin/redemptions", coinAuth, async (req,res) => {
-  try{await ensureCoinAccountSchema();const {rows}=await pool.query("select id,coin_amount,robux_amount,status,admin_note,created_at,updated_at,processed_at from public.omogek_coin_redemptions where user_id=$1 order by created_at desc limit 50",[req.coinUser.id]);res.json({redemptions:rows});}
+  try{await ensureCoinAccountSchema();const {rows}=await pool.query(`select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,
+      coalesce((select json_agg(json_build_object('eventType',e.event_type,'actorType',e.actor_type,'note',e.note,'createdAt',e.created_at) order by e.created_at asc,e.id asc)
+        from public.omogek_coin_redemption_events e where e.redemption_id=r.id),'[]'::json) as events
+      from public.omogek_coin_redemptions r where r.user_id=$1 order by r.created_at desc limit 50`,[req.coinUser.id]);res.json({redemptions:rows});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat riwayat penukaran."});}
 });
 app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
