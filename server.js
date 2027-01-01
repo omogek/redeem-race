@@ -1052,7 +1052,7 @@ app.post("/api/coin/register", async (req, res) => {
   if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username OMOGEK harus 3–24 karakter (huruf, angka, underscore)." });
   if (!/^[A-Za-z0-9_]{3,40}$/.test(robloxUsername)) return res.status(400).json({ error: "Roblox username tidak valid." });
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password harus 8–128 karakter." });
-  if (email && (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
+  if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
   try {
     await ensureCoinAccountSchema();
     const ip = cleanText(req.ip || req.socket?.remoteAddress || "unknown", 100);
@@ -1063,7 +1063,8 @@ app.post("/api/coin/register", async (req, res) => {
       on conflict(attempt_key) do update set
         window_started_at=case
           when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
-            or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now()) then now()
+            or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now())
+            or (public.omogek_login_attempts.blocked_until is null and public.omogek_login_attempts.attempts >= 5) then now()
           else public.omogek_login_attempts.window_started_at end,
         attempts=case
           when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
