@@ -151,6 +151,21 @@ async function loadCoinRedemptions(){
    const note=document.createElement("input");note.type="text";note.maxLength=240;note.placeholder="Catatan admin (opsional)";note.style.cssText="max-width:320px;width:100%;padding:8px;margin:4px 8px 4px 0";
    card.append(title,detail);
    if(item.admin_note){const previous=document.createElement("p");previous.className="muted";previous.textContent="Catatan: "+item.admin_note;card.append(previous);}
+   const history=document.createElement("details");history.style.cssText="margin:8px 0;color:#cbd5e1";
+   const summary=document.createElement("summary");summary.textContent="RIWAYAT STATUS ("+(item.events||[]).length+")";summary.style.cursor="pointer";
+   const timeline=document.createElement("ol");timeline.style.cssText="margin:8px 0 8px 20px;padding:0";
+   const eventLabels={requested:"Permintaan dibuat",approved:"Disetujui admin",rejected:"Ditolak · COIN dikembalikan",paid:"Robux ditandai sudah dibayar"};
+   (item.events||[]).forEach(event=>{
+    const entry=document.createElement("li");entry.style.cssText="margin:6px 0";
+    const when=document.createElement("time");const date=new Date(event.createdAt);
+    when.textContent=Number.isNaN(date.getTime())?"Waktu tidak tersedia":date.toLocaleString("id-ID");
+    const description=document.createElement("span");description.textContent=" · "+(eventLabels[event.eventType]||event.eventType)+" · "+(event.actor||"Sistem");
+    entry.append(when,description);
+    if(event.note){const comment=document.createElement("div");comment.className="muted";comment.textContent="Catatan: "+event.note;entry.append(comment);}
+    timeline.append(entry);
+   });
+   if(!(item.events||[]).length){const empty=document.createElement("li");empty.textContent="Belum ada riwayat aktivitas yang tercatat.";timeline.append(empty);}
+   history.append(summary,timeline);card.append(history);
    if(item.status==="pending"||item.status==="approved"){
     const controls=document.createElement("div");controls.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";controls.append(note);
     const addAction=(action,label)=>{const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=label;button.addEventListener("click",async()=>{button.disabled=true;try{await api("/api/admin/coin/redemptions/"+item.id+"/"+action,{method:"POST",body:JSON.stringify({note:note.value})});toast("Status penukaran #"+item.id+" diperbarui.");await loadCoinRedemptions();}catch(e){toast(e.message,true);button.disabled=false;}});controls.append(button);};
