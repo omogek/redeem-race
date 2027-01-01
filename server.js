@@ -947,6 +947,16 @@ async function ensureCoinAccountSchema() {
       await pool.query(`create table if not exists public.omogek_game_reward_config (game_key varchar(40) primary key, amount bigint not null check (amount >= 0), enabled boolean not null default true, updated_at timestamptz not null default now())`);
       await pool.query(`create table if not exists public.omogek_game_rewards (id bigserial primary key, game_key varchar(40) not null, round_id varchar(80) not null, user_id bigint not null references public.omogek_users(id) on delete restrict, amount bigint not null check (amount >= 0), awarded_at timestamptz not null default now(), unique(game_key,round_id))`);
       await pool.query("insert into public.omogek_game_reward_config(game_key,amount) values ('redeem_race',100),('tts',100),('tebak_gambar',50),('cari_kata',75),('default',50) on conflict (game_key) do nothing");
+      await pool.query(`create table if not exists public.omogek_coin_redemptions (
+        id bigserial primary key, user_id bigint not null references public.omogek_users(id) on delete restrict,
+        coin_amount bigint not null check (coin_amount >= 1000 and coin_amount % 1000 = 0),
+        robux_amount bigint not null check (robux_amount = coin_amount / 100),
+        status text not null default 'pending' check (status in ('pending','approved','rejected','paid')),
+        admin_note varchar(240), created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(), processed_at timestamptz
+      )`);
+      await pool.query("create index if not exists omogek_redemptions_user_idx on public.omogek_coin_redemptions(user_id,created_at desc)");
+      await pool.query("create index if not exists omogek_redemptions_status_idx on public.omogek_coin_redemptions(status,created_at)");
     })().catch(error => { coinAccountSchemaReady = null; console.error("OMOGEK_COIN_SCHEMA_ERROR", error); throw error; });
   }
   return coinAccountSchemaReady;
