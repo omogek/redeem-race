@@ -23,6 +23,8 @@ function fakeClient({ gameConfig, defaultConfig, rewardInserted = true, walletFo
 test("credits the configured game reward and writes one ledger entry", async () => {
   const client = fakeClient({ gameConfig: { amount: "100", enabled: true } });
   assert.equal(await awardGameReward(client, "redeem_race", 12, 7), 100);
+  const walletUpdate = client.calls.find(x => x.sql.startsWith("update public.omogek_wallets"));
+  assert.ok(walletUpdate.sql.includes("9223372036854775807::bigint"));
   assert.equal(client.calls.filter(x => x.sql.startsWith("update public.omogek_wallets")).length, 1);
   const ledger = client.calls.find(x => x.sql.startsWith("insert into public.omogek_coin_transactions"));
   assert.deepEqual(ledger.params, [7, 100, "Hadiah juara pertama redeem_race ronde 12", "game_reward:redeem_race:12"]);
