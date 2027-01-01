@@ -989,7 +989,7 @@ app.post("/api/coin/register", async (req, res) => {
   if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username OMOGEK harus 3–24 karakter (huruf, angka, underscore)." });
   if (!/^[A-Za-z0-9_]{3,40}$/.test(robloxUsername)) return res.status(400).json({ error: "Roblox username tidak valid." });
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password harus 8–128 karakter." });
-  if (email && (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
+  if (email && (!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
   try {
     await ensureCoinAccountSchema();
     const client = await pool.connect();
