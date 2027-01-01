@@ -429,14 +429,14 @@ app.get("/api/admin/tts/online", adminOnly, async (_req, res) => {
   }
 });
 
-app.get("/api/tts/state", async (req, res) => {
+app.get("/api/tts/state", coinAuth, async (req, res) => {
   const participantId = req.query.participantId;
   if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
   try {
     await ensureTtsTable();
     const [boardResult, entryResult] = await Promise.all([
       pool.query("select status, winner_username, winner_at, layout_version from public.tts_board where id=1"),
-      pool.query("select letters from public.tts_entries where participant_id=$1", [participantId])
+      pool.query("select letters from public.tts_entries where participant_id=$1 and user_id=$2", [participantId, req.coinUser.id])
     ]);
     res.json(ttsPublicState(boardResult.rows[0], entryResult.rows[0]?.letters || {}));
   } catch (e) {
@@ -467,10 +467,10 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     const board = found.rows[0];
     if (board.status === "claimed") {
       await client.query("commit");
-      const own = await client.query("select letters from public.tts_entries where participant_id=$1", [participantId]);
+      const own = await client.query("select letters from public.tts_entries where participant_id=$1 and user_id=$2", [participantId, req.coinUser.id]);
       return res.status(409).json({ ...ttsPublicState(board, own.rows[0]?.letters || {}), message: "TTS sudah diselesaikan." });
     }
-    const own = await client.query("select letters from public.tts_entries where participant_id=$1 for update", [participantId]);
+    const own = await client.query("select letters from public.tts_entries where participant_id=$1 and user_id=$2 for update", [participantId, req.coinUser.id]);
     const letters = { ...(own.rows[0]?.letters || {}), [key]: letter };
     const completedWords = ttsCompletedWords(letters);
     const completed = completedWords.length === TTS_ENTRIES.length;
