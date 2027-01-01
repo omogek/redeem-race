@@ -932,6 +932,7 @@ async function ensureCoinAccountSchema() {
         created_at timestamptz not null default now()
       )\`);
       await pool.query("create index if not exists omogek_sessions_user_idx on public.omogek_sessions(user_id)");
+      await pool.query("create table if not exists public.omogek_login_attempts (attempt_key char(64) primary key, window_started_at timestamptz not null default now(), attempts integer not null default 0, blocked_until timestamptz)");
       await pool.query("create unique index if not exists omogek_roblox_username_unique on public.omogek_users(lower(roblox_username))");
       await pool.query(\`create table if not exists public.omogek_coin_transactions (
         id bigserial primary key,
@@ -1054,10 +1055,18 @@ app.post("/api/coin/login", async (req, res) => {
   if (!username || !password) return res.status(400).json({ error: "Username dan password wajib diisi." });
   try {
     await ensureCoinAccountSchema();
+    const ip = cleanText(req.ip || req.socket?.remoteAddress || "unknown", 100);
+    const attemptKey = coinTokenHash("omogek-login|" + ip + "|" + username);
+    const limit = await pool.query("insert into public.omogek_login_attempts(attempt_key,window_started_at,attempts,blocked_until) values($1,now(),0,null) on conflict(attempt_key) do update set window_started_at=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then now() else public.omogek_login_attempts.window_started_at end, attempts=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then 0 else public.omogek_login_attempts.attempts end, blocked_until=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then null else public.omogek_login_attempts.blocked_until end returning attempts,blocked_until",[attemptKey]);
+    if(limit.rows[0].blocked_until && new Date(limit.rows[0].blocked_until).getTime()>Date.now()) return res.status(429).json({error:"Terlalu banyak percobaan login. Coba lagi dalam 15 menit."});
     const { rows } = await pool.query("select id,username,password_hash,account_status from public.omogek_users where username_key=$1", [username]);
     const user = rows[0];
-    if (!user || user.account_status !== "active" || !coinPasswordVerify(password, user.password_hash))
+    if (!user || user.account_status !== "active" || !coinPasswordVerify(password, user.password_hash)) {
+      const failed=await pool.query("update public.omogek_login_attempts set attempts=attempts+1, blocked_until=case when attempts+1 >= 5 then now()+interval '15 minutes' else blocked_until end where attempt_key=$1 returning attempts,blocked_until",[attemptKey]);
+      if(failed.rows[0].attempts>=5) return res.status(429).json({error:"Terlalu banyak percobaan login. Coba lagi dalam 15 menit."});
       return res.status(401).json({ error: "Username atau password salah." });
+    }
+    await pool.query("delete from public.omogek_login_attempts where attempt_key=$1",[attemptKey]);
     const token = crypto.randomBytes(32).toString("hex");
     await pool.query("insert into public.omogek_sessions(token_hash,user_id,expires_at) values($1,$2,now()+interval '30 days')", [coinTokenHash(token), user.id]);
     coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
