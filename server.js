@@ -1052,15 +1052,35 @@ app.post("/api/coin/register", async (req, res) => {
   if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username OMOGEK harus 3–24 karakter (huruf, angka, underscore)." });
   if (!/^[A-Za-z0-9_]{3,40}$/.test(robloxUsername)) return res.status(400).json({ error: "Roblox username tidak valid." });
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password harus 8–128 karakter." });
-  if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
+  if (email && (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
   try {
     await ensureCoinAccountSchema();
+    const ip = cleanText(req.ip || req.socket?.remoteAddress || "unknown", 100);
+    const attemptKey = coinTokenHash("omogek-register|" + ip);
+    const limit = await pool.query(`
+      insert into public.omogek_login_attempts(attempt_key,window_started_at,attempts,blocked_until)
+      values($1,now(),1,null)
+      on conflict(attempt_key) do update set
+        window_started_at=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then now() else public.omogek_login_attempts.window_started_at end,
+        attempts=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then 1 else public.omogek_login_attempts.attempts+1 end,
+        blocked_until=case
+          when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then null
+          when public.omogek_login_attempts.blocked_until > now() then public.omogek_login_attempts.blocked_until
+          when public.omogek_login_attempts.attempts >= 5 then now()+interval '15 minutes'
+          else public.omogek_login_attempts.blocked_until
+        end
+      returning attempts,blocked_until
+    `, [attemptKey]);
+    if (limit.rows[0].blocked_until && new Date(limit.rows[0].blocked_until).getTime() > Date.now()) {
+      return res.status(429).json({ error: "Terlalu banyak percobaan registrasi. Coba lagi dalam 15 menit." });
+    }
+    const passwordHash = await coinPasswordHash(password);
     const client = await pool.connect();
     try {
       await client.query("begin");
       const inserted = await client.query(
         "insert into public.omogek_users(username,username_key,password_hash,roblox_username,email) values($1,$2,$3,$4,$5) returning id,username,roblox_username,email",
-        [username, username.toLowerCase(), coinPasswordHash(password), robloxUsername, email]
+        [username, username.toLowerCase(), passwordHash, robloxUsername, email]
       );
       await client.query("insert into public.omogek_wallets(user_id,balance) values($1,0)", [inserted.rows[0].id]);
       const token = crypto.randomBytes(32).toString("hex");
