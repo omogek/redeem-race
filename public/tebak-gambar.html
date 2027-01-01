@@ -12,7 +12,7 @@
 <body>
 <header><a class="brand brand-link" href="/"><span class="brand-omo">OMO</span><span class="brand-gek">GEK</span> <span class="brand-quiz">QUIZ</span> <span class="brand-hub">HUB</span></a><div class="live">● TIKTOK LIVE</div></header>
 <main class="tg-main">
-<section class="hero tg-hero"><p class="eyebrow">VISUAL CHALLENGE</p><h1><span>TEBAK</span> GAMBAR</h1><p>Tebak objek dari gambar yang diperbesar. Host yang menentukan kapan gambar diperjelas!</p><a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a></section>
+<section class="hero tg-hero"><p class="eyebrow">VISUAL CHALLENGE</p><h1><span>TEBAK</span> GAMBAR</h1><p>Tebak objek dari gambar yang diperbesar. Host yang menentukan kapan gambar diperjelas!</p><a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a> <a class="hub-back" href="/account">LOGIN / AKUN OMOGEK COIN</a></section>
 <section class="panel tg-panel">
 <div class="tg-top"><div><p class="eyebrow">RONDE BERLANGSUNG</p><h2 id="roundTitle">Menunggu host...</h2></div><div class="tg-online">● <span id="onlineCount">0</span> ONLINE</div></div>
 <div class="tg-image-frame" id="imageFrame"><div class="tg-placeholder">Host belum memulai ronde baru.</div></div>
@@ -149,4 +149,4 @@ $("newSessionButton").addEventListener("click",async()=>{if(!$("adminPassword").
 $("closeButton").addEventListener("click",async()=>{if(!currentRound)return;if(!confirm("Tutup ronde ini?"))return;try{await api("/api/admin/tebak-gambar/close",{method:"POST",headers:adminHeaders(),body:JSON.stringify({roundId:currentRound.id})});await refresh()}catch(e){$("adminStatus").textContent=e.message}});
 refresh();refreshLeaderboard();heartbeat();setInterval(refresh,8000);setInterval(refreshLeaderboard,30000);setInterval(heartbeat,30000);
 </script>
-</body></html>
+<script>(async()=>{try{const r=await fetch("/api/coin/me");if(!r.ok)return;const d=await r.json();const el=document.getElementById("playerName");if(el&&d.user?.robloxUsername){el.value=d.user.robloxUsername;el.readOnly=true;localStorage.setItem("tgUsername",d.user.robloxUsername);el.dispatchEvent(new Event("change"));}}catch(_){}})();</script></body></html>

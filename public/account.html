@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080b12"><title>Akun & OMOGEK COIN</title><link rel="stylesheet" href="/style.css">
+<style>
+.account-wrap{max-width:620px;margin:38px auto;padding:0 18px}.account-panel{background:#111827;border:1px solid #263246;border-radius:18px;padding:24px}.account-panel h1{margin:0 0 8px}.account-tabs{display:flex;gap:8px;margin:20px 0}.account-tabs button,.account-button{background:#c6ff4d;color:#10150a;border:0;border-radius:9px;padding:11px 16px;font-weight:700;cursor:pointer}.account-tabs button[aria-selected=false]{background:#202b3b;color:#dce5ef}.account-form{display:grid;gap:12px}.account-form label{display:grid;gap:6px;color:#b7c2d1;font-size:13px}.account-form input{width:100%;padding:12px;border-radius:9px;border:1px solid #344258;background:#080f1b;color:#fff;font:inherit}.account-muted{color:#98a5b8;font-size:13px}.account-error{color:#ff8585;min-height:20px}.coin-balance{font-size:42px;color:#c6ff4d;font-weight:700}.account-hidden{display:none}.account-history{margin-top:20px;border-top:1px solid #263246;padding-top:14px}.account-history li{padding:10px 0;border-bottom:1px solid #263246;display:flex;justify-content:space-between;gap:12px}.account-link{color:#c6ff4d;text-decoration:none}
+.account-store{margin-top:24px;padding-top:18px;border-top:1px solid #263246}.account-store form{display:flex;gap:8px;flex-wrap:wrap}.account-store input{flex:1;min-width:130px;padding:12px;border-radius:9px;border:1px solid #344258;background:#080f1b;color:#fff;font:inherit}.account-store button{background:#c6ff4d;color:#10150a;border:0;border-radius:9px;padding:11px 16px;font-weight:700}.redemption-list{list-style:none;padding:0;margin:12px 0}.redemption-list li{padding:12px 0;border-bottom:1px solid #263246;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.redemption-status{font-size:12px;color:#c6ff4d;font-weight:700}.account-note{font-size:12px;color:#98a5b8}</style></head><body>
+<header><a href="/" class="brand" style="text-decoration:none"><span>OMO</span><span style="color:#fff">GEK</span> QUIZ HUB</a><a class="account-link" href="/">Kembali ke game</a></header>
+<main class="account-wrap"><section class="account-panel">
+<p class="eyebrow">OMOGEK COIN</p><h1>Akun Peserta</h1><p class="account-muted">Buat akun untuk menyimpan saldo dan hadiah kemenanganmu.</p>
+<div id="authArea"><div class="account-tabs"><button id="loginTab" aria-selected="true" type="button">LOGIN</button><button id="registerTab" aria-selected="false" type="button">DAFTAR</button></div>
+<form id="loginForm" class="account-form"><label>Username OMOGEK<input name="username" autocomplete="username" required maxlength="24"></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-button">LOGIN</button></form>
+<form id="registerForm" class="account-form account-hidden"><label>Username OMOGEK<input name="username" autocomplete="username" minlength="3" maxlength="24" required></label><label>Password (minimal 8 karakter)<input name="password" type="password" autocomplete="new-password" minlength="8" required></label><label>Username Roblox<input name="robloxUsername" required maxlength="40"></label><label>Email (opsional)<input name="email" type="email" autocomplete="email"></label><button class="account-button">BUAT AKUN</button></form>
+<p id="authMessage" class="account-error" role="status"></p></div>
+<section id="dashboard" class="account-hidden"><h2>Selamat datang di KUIS OMOGEK</h2><p class="account-muted">Selamat bermain dan kumpulkan OMOGEK COIN!</p><p class="account-muted">Roblox: <strong id="robloxName"></strong></p><p class="account-muted">SALDO KAMU</p><div class="coin-balance"><span id="balance">0</span> COIN</div><p class="account-muted">Saldo tertahan: <strong id="reservedBalance">0 COIN</strong></p><p class="account-muted">1.000 COIN = 10 Robux · Penukaran diproses manual oleh admin.</p><section class="account-store">
+<h3>REWARD STORE · TUKAR ROBUX</h3>
+<p class="account-muted">1.000 COIN = 10 Robux. Minimal penukaran 1.000 COIN dan berlaku kelipatan 1.000.</p>
+<form id="redeemCoinForm"><input id="redeemCoinAmount" type="number" min="1000" step="1000" value="1000" required aria-label="Jumlah COIN yang ditukar"><button id="redeemCoinButton" type="submit">TUKAR COIN</button></form>
+<p class="account-muted">Kamu akan menerima: <strong id="redeemRobuxPreview">10 Robux</strong></p>
+<p id="redeemCoinMessage" class="account-error" role="status"></p>
+<p class="account-note">COIN akan ditahan sementara saat permintaan dikirim. Setelah admin menyetujui, Robux dikirim manual. Jika ditolak, COIN dikembalikan.</p>
+<h3>Riwayat penukaran</h3><ul id="redemptionHistory" class="redemption-list"></ul><p id="noRedemptions" class="account-muted">Belum ada permintaan penukaran.</p>
+</section>
+<div class="account-history"><h3>Riwayat transaksi</h3><ul id="history" style="list-style:none;padding:0"></ul><p id="noHistory" class="account-muted">Belum ada transaksi.</p></div><button id="logoutButton" class="account-button" type="button">LOGOUT</button></section>
+</section></main>
+<script>
+const $=id=>document.getElementById(id);
+function formatCoin(value){try{const raw=String(value??0);if(!/^-?\d+$/.test(raw))return '0';return BigInt(raw).toLocaleString('id-ID');}catch(_){return '0';}}
+let mode='login';
+function setMode(next){mode=next;$('loginForm').classList.toggle('account-hidden',next!=='login');$('registerForm').classList.toggle('account-hidden',next!=='register');$('loginTab').setAttribute('aria-selected',String(next==='login'));$('registerTab').setAttribute('aria-selected',String(next==='register'));$('authMessage').textContent='';}
+$('loginTab').onclick=()=>setMode('login');$('registerTab').onclick=()=>setMode('register');
+async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});const d=await r.json();if(!r.ok){const error=new Error(d.error||'Terjadi kesalahan.');error.status=r.status;throw error;}return d;}
+function showDashboard(d){$('authArea').classList.add('account-hidden');$('dashboard').classList.remove('account-hidden');$('robloxName').textContent=d.user.robloxUsername;$('balance').textContent=formatCoin(d.wallet.balance);$('reservedBalance').textContent=formatCoin(d.wallet.reservedBalance||0)+' COIN';$('history').innerHTML='';$('noHistory').classList.toggle('account-hidden',d.transactions.length>0);for(const t of d.transactions){const li=document.createElement('li'),desc=document.createElement('span'),amt=document.createElement('strong');desc.textContent=t.description;const reservedEvent=t.transaction_type==='redemption_hold'||t.transaction_type==='redemption_refund';const amount=BigInt(String(t.amount??0));amt.textContent=reservedEvent?(t.transaction_type==='redemption_hold'?'DITAHAN':'DILEPAS'):(amount>0n?'+':'')+formatCoin(amount)+' COIN';amt.style.color=reservedEvent?'#98a5b8':amount>0n?'#c6ff4d':'#ff9999';li.append(desc,amt);$('history').append(li);}}
+async function loadMe(){try{showDashboard(await api('/api/coin/me'));if(typeof refreshRedemptions==='function')await refreshRedemptions();}catch(e){$('authArea').classList.remove('account-hidden');$('dashboard').classList.add('account-hidden');}}
+$('loginForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('/api/coin/login',{username:f.get('username'),password:f.get('password')});await loadMe();}catch(err){$('authMessage').textContent=err.message;}};
+$('registerForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('/api/coin/register',{username:f.get('username'),password:f.get('password'),robloxUsername:f.get('robloxUsername'),email:f.get('email')});await loadMe();}catch(err){$('authMessage').textContent=err.message;}};
+$('logoutButton').onclick=async()=>{await api('/api/coin/logout',{});location.reload();};loadMe();
+</script>
+<script>
+const redemptionStatus={pending:"MENUNGGU ADMIN",approved:"DISETUJUI · MENUNGGU PENGIRIMAN",paid:"ROBUX SUDAH DIKIRIM",rejected:"DITOLAK · COIN DIKEMBALIKAN"};
+async function refreshRedemptions(){
+ try{
+  const data=await api('/api/coin/redemptions');
+  const host=$('redemptionHistory');host.replaceChildren();
+  $('noRedemptions').classList.toggle('account-hidden',(data.redemptions||[]).length>0);
+  for(const item of data.redemptions||[]){
+   const li=document.createElement('li'),left=document.createElement('span'),right=document.createElement('span'),status=document.createElement('strong');
+   left.textContent=formatCoin(item.coin_amount)+' COIN → '+formatCoin(item.robux_amount)+' Robux';
+   status.className='redemption-status';status.textContent=redemptionStatus[item.status]||item.status.toUpperCase();
+   right.append(status);
+   if(item.admin_note){const note=document.createElement('small');note.className='account-note';note.textContent=' · '+item.admin_note;right.append(note);}
+   li.append(left,right);
+   const history=document.createElement('details');history.style.cssText='flex-basis:100%;margin-top:8px';
+   const summary=document.createElement('summary');summary.textContent='RIWAYAT STATUS ('+(item.events||[]).length+')';summary.style.cursor='pointer';
+   const timeline=document.createElement('ol');timeline.style.cssText='margin:8px 0 0 20px;padding:0;color:#98a5b8;font-size:12px';
+   const labels={requested:'Permintaan dibuat',approved:'Disetujui admin',rejected:'Ditolak · COIN dikembalikan',paid:'Robux ditandai sudah dibayar'};
+   (item.events||[]).forEach(event=>{
+    const entry=document.createElement('li');entry.style.margin='6px 0';
+    const date=new Date(event.createdAt);entry.textContent=(Number.isNaN(date.getTime())?'Waktu tidak tersedia':date.toLocaleString('id-ID'))+' · '+(labels[event.eventType]||event.eventType);
+    if(event.note)entry.textContent+=' · Catatan: '+event.note;
+    timeline.append(entry);
+   });
+   if(!(item.events||[]).length){const empty=document.createElement('li');empty.textContent='Belum ada riwayat aktivitas.';timeline.append(empty);}
+   history.append(summary,timeline);li.append(history);host.append(li);
+  }
+ }catch(e){$('redemptionHistory').textContent=e.message;}
+}
+$('redeemCoinAmount').addEventListener('input',()=>{const amount=Number($('redeemCoinAmount').value)||0;$('redeemRobuxPreview').textContent=(amount/100).toLocaleString('id-ID')+' Robux';});
+function redemptionStorageKey(amount){
+ const account=($('robloxName').textContent||'').trim().toLowerCase();
+ return 'omogek_coin_pending_redemption_v1:'+encodeURIComponent(account)+':'+amount;
+}
+function redemptionRequestKey(amount){
+ const storageKey=redemptionStorageKey(amount);
+ let key=localStorage.getItem(storageKey);
+ if(key&&/^[a-f0-9-]{32,64}$/i.test(key))return key;
+ key=typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ localStorage.setItem(storageKey,key);return key;
+}
+$('redeemCoinForm').onsubmit=async e=>{
+ e.preventDefault();const button=$('redeemCoinButton'),amount=Number($('redeemCoinAmount').value);
+ button.disabled=true;$('redeemCoinMessage').textContent='';
+ const storageKey=redemptionStorageKey(amount),requestKey=redemptionRequestKey(amount);
+ try{
+  await api('/api/coin/redeem',{coinAmount:amount,requestKey});
+  if(localStorage.getItem(storageKey)===requestKey)localStorage.removeItem(storageKey);
+  $('redeemCoinMessage').textContent='Permintaan penukaran berhasil dikirim. COIN ditahan sampai proses selesai.';
+  await loadMe();await refreshRedemptions();
+ }catch(err){
+  if(err.status&&err.status<500&&localStorage.getItem(storageKey)===requestKey)localStorage.removeItem(storageKey);
+  $('redeemCoinMessage').textContent=err.message;
+ }finally{button.disabled=false;}
+};
+refreshRedemptions();
+</script></body></html>

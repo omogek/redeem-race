@@ -28,7 +28,7 @@
   <div class="live">● TTS MODE</div>
 </header>
 <main class="tts-main">
-  <a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a>
+  <a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a> <a class="hub-back" href="/account">LOGIN / AKUN OMOGEK COIN</a>
   <section class="hero tts-hero">
     <p class="eyebrow">WORD PUZZLE CHALLENGE</p>
     <h1><span>OMOGEK</span> TTS</h1>
@@ -482,5 +482,5 @@
   setInterval(refreshOnlineCount, 20000);
 })();
 </script>
-</body>
+<script>(async()=>{try{const r=await fetch("/api/coin/me");if(!r.ok)return;const d=await r.json();const el=document.getElementById("playerName");if(el&&d.user?.robloxUsername){el.value=d.user.robloxUsername;el.readOnly=true;localStorage.setItem("omogek_tts_username",d.user.robloxUsername);el.dispatchEvent(new Event("change"));}}catch(_){}})();</script></body>
 </html>
