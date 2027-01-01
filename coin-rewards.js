@@ -31,10 +31,10 @@ async function awardGameReward(client, gameKey, roundId, userId) {
   if (!reward.rowCount) return 0;
 
   const wallet = await client.query(
-    "update public.omogek_wallets set balance=balance+$2,updated_at=now() where user_id=$1 returning user_id",
+    "update public.omogek_wallets set balance=balance+$2,updated_at=now() where user_id=$1 and balance <= 9223372036854775807::bigint-$2::bigint returning user_id",
     [userId, amount]
   );
-  if (!wallet.rowCount) throw new Error("Dompet pemenang tidak ditemukan.");
+  if (!wallet.rowCount) throw new Error("Dompet pemenang tidak ditemukan atau saldo melewati batas BIGINT.");
 
   await client.query(
     "insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'game_reward',$2,$3,$4)",
