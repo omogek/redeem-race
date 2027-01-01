@@ -1261,8 +1261,21 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
     await client.query("insert into public.omogek_coin_redemption_events(redemption_id,event_type,actor_type,actor_user_id) values($1,'requested','user',$2)",[created.rows[0].id,req.coinUser.id]);
     await client.query("commit");
     res.status(201).json({redemption:created.rows[0],availableBalance:coinJsonInteger(available-BigInt(coinAmount)),reused:false});
-  }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
-  finally{if(client)client.release();}
+  }catch(e){
+    if(client){try{await client.query("rollback")}catch(_){}}
+    if(e&&e.code==="23505"){
+      try{
+        const retry=await pool.query("select id,coin_amount,robux_amount,status,created_at from public.omogek_coin_redemptions where user_id=$1 and request_key=$2",[req.coinUser.id,requestKey]);
+        if(retry.rowCount){
+          if(coinBigInt(retry.rows[0].coin_amount)!==BigInt(coinAmount))return res.status(409).json({error:"Kunci permintaan sudah digunakan untuk nominal berbeda. Silakan mulai permintaan baru."});
+          const wallet=await pool.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1",[req.coinUser.id]);
+          const available=wallet.rowCount?coinBigInt(wallet.rows[0].balance)-coinBigInt(wallet.rows[0].reserved_balance):0n;
+          return res.status(200).json({redemption:retry.rows[0],availableBalance:coinJsonInteger(available),reused:true});
+        }
+      }catch(retryError){console.error(retryError);}
+    }
+    console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});
+  }finally{if(client)client.release();}
 });
 app.get("/api/coin/redemptions", coinAuth, async (req,res) => {
   try{await ensureCoinAccountSchema();const {rows}=await pool.query(`select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,
