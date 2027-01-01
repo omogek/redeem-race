@@ -124,7 +124,7 @@ async function loadCoinTransactions(userId=null){
   if(!data.transactions?.length){host.textContent="Belum ada transaksi.";return;}
   data.transactions.forEach(item=>{
    const row=document.createElement("div");row.style.cssText="padding:8px 0;border-bottom:1px solid #273244";
-   const line=document.createElement("strong");line.textContent=item.username+" · "+(BigInt(String(item.amount??0))>0n?"+":"")+formatCoin(item.amount)+" COIN";
+   const line=document.createElement("strong");line.textContent=item.roblox_username+" · "+(BigInt(String(item.amount??0))>0n?"+":"")+formatCoin(item.amount)+" COIN";
    const detail=document.createElement("p");detail.className="muted";detail.textContent=item.transaction_type+" · "+item.description+" · "+new Date(item.created_at).toLocaleString("id-ID");
    row.append(line,detail);host.append(row);
   });
