@@ -1078,7 +1078,7 @@ app.post("/api/coin/register", async (req, res) => {
         window_started_at=case
           when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
             or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now())
-            or (public.omogek_login_attempts.blocked_until is null and public.omogek_login_attempts.attempts >= 5) then now()
+            or (public.omogek_login_attempts.blocked_until is null and public.omogek_login_attempts.attempts >= 4) then now()
           else public.omogek_login_attempts.window_started_at end,
         attempts=case
           when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
@@ -1088,7 +1088,7 @@ app.post("/api/coin/register", async (req, res) => {
           when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
             or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now()) then null
           when public.omogek_login_attempts.blocked_until > now() then public.omogek_login_attempts.blocked_until
-          when public.omogek_login_attempts.attempts >= 5 then now()+interval '15 minutes'
+          when public.omogek_login_attempts.attempts >= 4 then now()+interval '15 minutes'
           else public.omogek_login_attempts.blocked_until
         end
       returning attempts,blocked_until
