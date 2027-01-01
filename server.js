@@ -3,6 +3,7 @@ const { Pool } = require("pg");
 const crypto = require("crypto");
 const { awardGameReward } = require("./coin-rewards");
 const { coinBigInt, coinJsonInteger } = require("./coin-money");
+const { recordAdminAttempt, adminPasswordMatches } = require("./coin-admin-auth");
 const path = require("path");
 
 const app = express();
@@ -35,15 +36,21 @@ app.get("/tts", (_req, res) => res.sendFile(path.join(__dirname, "public", "tts.
 app.get("/cari-kata", (_req, res) => res.sendFile(path.join(__dirname, "public", "cari-kata.html")));
 app.get(["/tebak-gambar", "/tebak-gambar/admin"], (_req, res) => res.sendFile(path.join(__dirname, "public", "tebak-gambar.html")));
 
-function adminOnly(req, res, next) {
-  const supplied = req.get("x-admin-password") || "";
-  const suppliedBytes = Buffer.from(supplied);
-  const expectedBytes = Buffer.from(ADMIN_PASSWORD || "");
-  if (!ADMIN_PASSWORD || suppliedBytes.length !== expectedBytes.length ||
-      !crypto.timingSafeEqual(suppliedBytes, expectedBytes)) {
-    return res.status(401).json({ error: "Admin password salah." });
+async function adminOnly(req, res, next) {
+  try {
+    await ensureCoinAccountSchema();
+    const ip = cleanText(req.ip || req.socket?.remoteAddress || "unknown", 100);
+    const accepted = adminPasswordMatches(req.get("x-admin-password") || "", ADMIN_PASSWORD || "");
+    const attempt = await recordAdminAttempt(pool, ip, accepted);
+    if (!attempt.allowed) {
+      return res.status(429).json({ error: "Terlalu banyak percobaan password admin. Coba lagi dalam 15 menit." });
+    }
+    if (!accepted) return res.status(401).json({ error: "Admin password salah." });
+    next();
+  } catch (error) {
+    console.error("ADMIN_AUTH_ERROR", error);
+    return res.status(500).json({ error: "Gagal memeriksa autentikasi admin." });
   }
-  next();
 }
 function cleanText(value, max = 80) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
