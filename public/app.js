@@ -98,7 +98,7 @@ async function refreshRedeemAdminOnline(){
   else data.participants.forEach(person=>{const li=document.createElement("li");li.textContent=person.username;list.append(li)});
  }catch(e){$("redeemAdminOnlineHint").textContent=e.message;$("redeemAdminOnlineList").replaceChildren()}
 }
-$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards();await loadCoinRedemptions()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards();await loadCoinRedemptions();await loadCoinUsers();await loadCoinTransactions()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 const rewardLabels={redeem_race:"Redeem Race",tts:"TTS",tebak_gambar:"Tebak Gambar",cari_kata:"Cari Kata",default:"Game Baru (Default)"};
 
