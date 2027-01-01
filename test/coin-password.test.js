@@ -20,4 +20,6 @@ test("rejects malformed password hashes without running scrypt", async () => {
 test("rejects invalid password hash inputs", async () => {
   await assert.rejects(hashPassword(null), /Invalid password or salt/);
   await assert.rejects(hashPassword("password", "bad-salt"), /Invalid password or salt/);
+  await assert.rejects(hashPassword("x".repeat(129)), /Invalid password or salt/);
+  assert.equal(await verifyPassword("x".repeat(129), "scrypt$" + "a".repeat(32) + "$" + "b".repeat(128)), false);
 });
