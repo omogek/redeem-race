@@ -996,7 +996,8 @@ async function ensureCoinAccountSchema() {
       await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
         select r.user_id,'redemption_paid',-r.coin_amount,'Penukaran Robux telah dibayar (nominal '||r.robux_amount||' Robux)','redemption_paid:'||r.id
         from public.omogek_coin_redemptions r
-        where r.status='paid' and not exists (select 1 from public.omogek_coin_transactions t where t.reference_key='redemption_paid:'||r.id)`);
+        where r.status='paid' and not exists (select 1 from public.omogek_coin_transactions t where t.reference_key='redemption_paid:'||r.id)
+        on conflict (reference_key) where reference_key is not null do nothing`);
       await pool.query(`create table if not exists public.omogek_coin_admin_audit (
         id bigserial primary key,
         user_id bigint not null references public.omogek_users(id) on delete restrict,
