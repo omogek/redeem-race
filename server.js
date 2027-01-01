@@ -972,6 +972,13 @@ async function ensureCoinAccountSchema() {
         created_at timestamptz not null default now()
       )`);
       await pool.query("create unique index if not exists omogek_coin_reference_unique on public.omogek_coin_transactions(reference_key) where reference_key is not null");
+      await pool.query("alter table public.omogek_coin_transactions drop constraint if exists omogek_coin_transactions_amount_check");
+      await pool.query("alter table public.omogek_coin_transactions add constraint omogek_coin_transactions_amount_check check (amount <> 0 or transaction_type in ('redemption_hold','redemption_refund'))");
+      await pool.query("update public.omogek_coin_transactions set amount=0 where transaction_type in ('redemption_hold','redemption_refund') and amount <> 0");
+      await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
+        select r.user_id,'redemption_paid',-r.coin_amount,'Penukaran Robux telah dibayar (nominal '||r.robux_amount||' Robux)','redemption_paid:'||r.id
+        from public.omogek_coin_redemptions r
+        where r.status='paid' and not exists (select 1 from public.omogek_coin_transactions t where t.reference_key='redemption_paid:'||r.id)`);
       await pool.query("create index if not exists omogek_coin_history_idx on public.omogek_coin_transactions(user_id,created_at desc)");
       await pool.query(`create table if not exists public.omogek_game_reward_config (game_key varchar(40) primary key, amount bigint not null check (amount >= 0), enabled boolean not null default true, updated_at timestamptz not null default now())`);
       await pool.query(`create table if not exists public.omogek_game_rewards (id bigserial primary key, game_key varchar(40) not null, round_id varchar(80) not null, user_id bigint not null references public.omogek_users(id) on delete restrict, amount bigint not null check (amount >= 0), awarded_at timestamptz not null default now(), unique(game_key,round_id))`);
@@ -1189,7 +1196,7 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
     const robuxAmount=coinAmount/100;
     const created=await client.query("insert into public.omogek_coin_redemptions(user_id,coin_amount,robux_amount) values($1,$2,$3) returning id,coin_amount,robux_amount,status,created_at",[req.coinUser.id,coinAmount,robuxAmount]);
     await client.query("update public.omogek_wallets set reserved_balance=reserved_balance+$2,updated_at=now() where user_id=$1",[req.coinUser.id,coinAmount]);
-    await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,-coinAmount,"Penukaran "+robuxAmount+" Robux (menunggu admin)","redemption_hold:"+created.rows[0].id]);
+    await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,0,"Penahanan "+coinAmount+" COIN untuk penukaran "+robuxAmount+" Robux","redemption_hold:"+created.rows[0].id]);
     await client.query("commit");
     res.status(201).json({redemption:created.rows[0],availableBalance:available-coinAmount});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
@@ -1219,7 +1226,7 @@ app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) =
       if(!["pending","approved"].includes(item.status)){await client.query("rollback");return res.status(409).json({error:"Permintaan ini tidak dapat ditolak lagi."});}
       const release=await client.query("update public.omogek_wallets set reserved_balance=reserved_balance-$2,updated_at=now() where user_id=$1 and reserved_balance >= $2 returning user_id",[item.user_id,item.coin_amount]);
       if(!release.rowCount)throw new Error("Saldo tertahan tidak ditemukan.");
-      await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_refund',$2,$3,$4)",[item.user_id,item.coin_amount,"Pengembalian COIN dari penukaran yang ditolak","redemption_refund:"+id]);
+      await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_refund',$2,$3,$4)",[item.user_id,0,"Pelepasan penahanan "+item.coin_amount+" COIN dari penukaran yang ditolak","redemption_refund:"+id]);
       await client.query("update public.omogek_coin_redemptions set status='rejected',admin_note=$2,updated_at=now(),processed_at=now() where id=$1",[id,note||null]);
     }else{
       if(item.status!=="approved"){await client.query("rollback");return res.status(409).json({error:"Permintaan harus disetujui sebelum ditandai sudah dibayar."});}
