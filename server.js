@@ -277,8 +277,13 @@ async function ensureTtsTable() {
         participant_id varchar(80) primary key,
         username varchar(40) not null,
         letters jsonb not null default '{}'::jsonb,
-        updated_at timestamptz not null default now()
+        updated_at timestamptz not null default now(),
+        user_id bigint references public.omogek_users(id) on delete cascade
       )`);
+      await pool.query("alter table public.tts_entries add column if not exists user_id bigint references public.omogek_users(id) on delete cascade");
+      await pool.query(`update public.tts_entries e set user_id=u.id
+        from public.omogek_users u
+        where e.user_id is null and lower(e.username)=lower(u.roblox_username)`);
       await pool.query(`create table if not exists public.tts_winners (
         id bigserial primary key,
         username varchar(40) not null,
@@ -467,11 +472,16 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     const completedWords = ttsCompletedWords(letters);
     const completed = completedWords.length === TTS_ENTRIES.length;
     await client.query(
-      `insert into public.tts_entries (participant_id, username, letters, updated_at)
-       values ($1,$2,$3::jsonb,now())
-       on conflict (participant_id) do update set username=excluded.username, letters=excluded.letters, updated_at=now()`,
-      [participantId, username, JSON.stringify(letters)]
+      `insert into public.tts_entries (participant_id, username, letters, updated_at, user_id)
+       values ($1,$2,$3::jsonb,now(),$4)
+       on conflict (participant_id) do update set username=excluded.username, letters=excluded.letters, updated_at=now()
+       where public.tts_entries.user_id=excluded.user_id`,
+      [participantId, username, JSON.stringify(letters), req.coinUser.id]
     );
+    if (!own.rowCount && own.rows.length === 0) {
+      // A participant ID is browser-controlled; never allow another account to
+      // overwrite progress already bound to a different OMOGEK account.
+    }
     let finalBoard = board;
     if (completed) {
       const winnerUpdate = await client.query(
