@@ -1029,6 +1029,8 @@ async function ensureCoinAccountSchema() {
         created_at timestamptz not null default now()
       )`);
       await pool.query("create index if not exists omogek_coin_admin_audit_user_idx on public.omogek_coin_admin_audit(user_id,created_at desc)");
+      await pool.query("alter table public.omogek_coin_admin_audit add column if not exists reference_key varchar(120)");
+      await pool.query("create unique index if not exists omogek_coin_admin_audit_reference_unique on public.omogek_coin_admin_audit(reference_key) where reference_key is not null");
     })().catch(error => { coinAccountSchemaReady = null; console.error("OMOGEK_COIN_SCHEMA_ERROR", error); throw error; });
   }
   return coinAccountSchemaReady;
@@ -1212,8 +1214,9 @@ app.post("/api/admin/coin/adjust", adminOnly, async (req,res) => {
     if(nextBalance<reservedBalance){await client.query("rollback");return res.status(400).json({error:"Saldo tidak boleh lebih kecil dari saldo COIN tertahan."});}
     if(nextBalance<0n||nextBalance>9223372036854775807n){await client.query("rollback");return res.status(400).json({error:"Saldo peserta berada di luar batas yang didukung."});}
     await client.query("update public.omogek_wallets set balance=$2,updated_at=now() where user_id=$1",[userId,nextBalance.toString()]);
-    await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description) values($1,'admin_adjustment',$2,$3)",[userId,amount,"Penyesuaian admin: "+reason]);
-    await client.query("insert into public.omogek_coin_admin_audit(user_id,admin_actor,amount,reason) values($1,'admin',$2,$3)",[userId,amount,reason]);
+    const referenceKey="admin_adjustment:"+crypto.randomUUID();
+    await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'admin_adjustment',$2,$3,$4)",[userId,amount,"Penyesuaian admin: "+reason,referenceKey]);
+    await client.query("insert into public.omogek_coin_admin_audit(user_id,admin_actor,amount,reason,reference_key) values($1,'admin',$2,$3,$4)",[userId,amount,reason,referenceKey]);
     await client.query("commit");
     res.json({ok:true,balance:coinJsonInteger(nextBalance),reservedBalance:coinJsonInteger(reservedBalance)});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Penyesuaian saldo gagal."});}
