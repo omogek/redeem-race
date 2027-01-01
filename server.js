@@ -1043,17 +1043,7 @@ async function coinAuth(req, res, next) {
 async function coinCreditGameReward(client, gameKey, roundId, userId) {
   return awardGameReward(client, gameKey, roundId, userId);
 }
-function coinPasswordHash(password, salt = crypto.randomBytes(16).toString("hex")) {
-  const key = crypto.scryptSync(password, salt, 64).toString("hex");
-  return "scrypt$" + salt + "$" + key;
-}
-function coinPasswordVerify(password, stored) {
-  const parts = String(stored || "").split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-  const actual = Buffer.from(coinPasswordHash(password, parts[1]).split("$")[2], "hex");
-  const expected = Buffer.from(parts[2], "hex");
-  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
-}
+const { hashPassword: coinPasswordHash, verifyPassword: coinPasswordVerify } = require("./coin-password");
 app.post("/api/coin/register", async (req, res) => {
   const username = cleanText(req.body.username, 24);
   const robloxUsername = cleanText(req.body.robloxUsername, 40);
@@ -1094,7 +1084,7 @@ app.post("/api/coin/login", async (req, res) => {
     if(limit.rows[0].blocked_until && new Date(limit.rows[0].blocked_until).getTime()>Date.now()) return res.status(429).json({error:"Terlalu banyak percobaan login. Coba lagi dalam 15 menit."});
     const { rows } = await pool.query("select id,username,password_hash,account_status from public.omogek_users where username_key=$1", [username]);
     const user = rows[0];
-    if (!user || user.account_status !== "active" || !coinPasswordVerify(password, user.password_hash)) {
+    if (!user || user.account_status !== "active" || !(await coinPasswordVerify(password, user.password_hash))) {
       const failed=await pool.query("update public.omogek_login_attempts set attempts=attempts+1, blocked_until=case when attempts+1 >= 5 then now()+interval '15 minutes' else blocked_until end where attempt_key=$1 returning attempts,blocked_until",[attemptKey]);
       if(failed.rows[0].attempts>=5) return res.status(429).json({error:"Terlalu banyak percobaan login. Coba lagi dalam 15 menit."});
       return res.status(401).json({ error: "Username atau password salah." });
