@@ -471,16 +471,16 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     const letters = { ...(own.rows[0]?.letters || {}), [key]: letter };
     const completedWords = ttsCompletedWords(letters);
     const completed = completedWords.length === TTS_ENTRIES.length;
-    await client.query(
+    const saved = await client.query(
       `insert into public.tts_entries (participant_id, username, letters, updated_at, user_id)
        values ($1,$2,$3::jsonb,now(),$4)
        on conflict (participant_id) do update set username=excluded.username, letters=excluded.letters, updated_at=now()
        where public.tts_entries.user_id=excluded.user_id`,
       [participantId, username, JSON.stringify(letters), req.coinUser.id]
     );
-    if (!own.rowCount && own.rows.length === 0) {
-      // A participant ID is browser-controlled; never allow another account to
-      // overwrite progress already bound to a different OMOGEK account.
+    if (!saved.rowCount) {
+      await client.query("rollback");
+      return res.status(403).json({ error: "ID peserta ini sudah terhubung ke akun OMOGEK lain. Muat ulang halaman untuk membuat ID baru." });
     }
     let finalBoard = board;
     if (completed) {
@@ -514,7 +514,7 @@ app.post("/api/tts/reset-self", coinAuth, async (req, res) => {
     const board = await pool.query("select status from public.tts_board where id=1");
     if (!board.rows[0] || board.rows[0].status === "claimed")
       return res.status(409).json({ error: "TTS sudah selesai dan tidak bisa direset." });
-    await pool.query("delete from public.tts_entries where participant_id=$1", [participantId]);
+    await pool.query("delete from public.tts_entries where participant_id=$1 and user_id=$2", [participantId, req.coinUser.id]);
     return res.json({ ok: true, message: "Jawaban kamu berhasil direset." });
   } catch (e) {
     console.error("TTS_SELF_RESET_ERROR", e);
