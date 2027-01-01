@@ -265,9 +265,11 @@ async function ensureTtsTable() {
         status text not null default 'open' check (status in ('open','claimed')),
         winner_username text,
         winner_at timestamptz,
-        updated_at timestamptz not null default now()
+        updated_at timestamptz not null default now(),
+        reward_round_id bigint not null default 1
       )`);
       await pool.query("alter table public.tts_board add column if not exists layout_version integer not null default 1");
+      await pool.query("alter table public.tts_board add column if not exists reward_round_id bigint not null default 1");
       await pool.query(`create table if not exists public.tts_entries (
         participant_id varchar(80) primary key,
         username varchar(40) not null,
@@ -450,7 +452,7 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     client = await pool.connect();
     await ensureTtsTable();
     await client.query("begin");
-    const found = await client.query("select status, winner_username, winner_at, layout_version from public.tts_board where id=1 for update");
+    const found = await client.query("select status, winner_username, winner_at, layout_version, reward_round_id from public.tts_board where id=1 for update");
     const board = found.rows[0];
     if (board.status === "claimed") {
       await client.query("commit");
@@ -473,7 +475,7 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
         "update public.tts_board set status='claimed', winner_username=$1, winner_at=now(), updated_at=now() where id=1 and status='open' returning status, winner_username, winner_at",
         [username]
       );
-      if (winnerUpdate.rowCount) { finalBoard = winnerUpdate.rows[0]; await coinCreditGameReward(client, "tts", board.layout_version, req.coinUser.id); }
+      if (winnerUpdate.rowCount) { finalBoard = winnerUpdate.rows[0]; await coinCreditGameReward(client, "tts", board.reward_round_id, req.coinUser.id); }
       else {
         const latest = await client.query("select status, winner_username, winner_at from public.tts_board where id=1");
         finalBoard = latest.rows[0];
@@ -511,7 +513,7 @@ app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
     await ensureTtsTable();
     await pool.query("begin");
     await pool.query("delete from public.tts_entries");
-    await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, updated_at=now() where id=1");
+    await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, reward_round_id=reward_round_id+1, updated_at=now() where id=1");
     await pool.query("commit");
     res.json({ ok: true, message: "Papan TTS berhasil direset." });
   } catch (e) {
