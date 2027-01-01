@@ -133,8 +133,9 @@ app.post("/api/submit", coinAuth, async (req, res) => {
   if (!username) return res.status(400).json({ status: "USERNAME_REQUIRED", message: "USERNAME REQUIRED" });
   if (!code || !Number.isSafeInteger(roundId)) return res.status(400).json({ status: "INVALID", message: "INVALID CODE" });
 
-  const client = await pool.connect();
+  let client;
   try {
+    client = await pool.connect();
     await client.query("begin");
     const found = await client.query("select id, code, status, winner_username from rounds where id=$1 for update", [roundId]);
     if (!found.rowCount) {
@@ -162,10 +163,10 @@ app.post("/api/submit", coinAuth, async (req, res) => {
     await client.query("commit");
     return res.json({ status: "SUCCESS", message: "SUCCESS! YOU WIN", winner: username });
   } catch (e) {
-    await client.query("rollback");
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error(e);
     res.status(500).json({ status: "ERROR", message: "Terjadi kesalahan server." });
-  } finally { client.release(); }
+  } finally { if (client) client.release(); }
 });
 
 app.post("/api/admin/rounds", adminOnly, async (req, res) => {
@@ -1155,9 +1156,9 @@ app.post("/api/admin/coin/adjust", adminOnly, async (req,res) => {
   const userId=Number(req.body.userId),amount=Number(req.body.amount),reason=cleanText(req.body.reason,240);
   if(!Number.isSafeInteger(userId)||userId<1||!Number.isSafeInteger(amount)||amount===0||Math.abs(amount)>1000000000||reason.length<8)
     return res.status(400).json({error:"ID, jumlah COIN, dan alasan minimal 8 karakter wajib diisi."});
-  const client=await pool.connect();
+  let client;
   try{
-    await ensureCoinAccountSchema();await client.query("begin");
+    await ensureCoinAccountSchema();client=await pool.connect();await client.query("begin");
     const wallet=await client.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1 for update",[userId]);
     if(!wallet.rowCount){await client.query("rollback");return res.status(404).json({error:"Dompet peserta tidak ditemukan."});}
     const nextBalance=Number(wallet.rows[0].balance)+amount;
@@ -1168,17 +1169,17 @@ app.post("/api/admin/coin/adjust", adminOnly, async (req,res) => {
     await client.query("insert into public.omogek_coin_admin_audit(user_id,admin_actor,amount,reason) values($1,'admin',$2,$3)",[userId,amount,reason]);
     await client.query("commit");
     res.json({ok:true,balance:nextBalance,reservedBalance:Number(wallet.rows[0].reserved_balance)});
-  }catch(e){try{await client.query("rollback")}catch(_){}console.error(e);res.status(500).json({error:"Penyesuaian saldo gagal."});}
-  finally{client.release();}
+  }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Penyesuaian saldo gagal."});}
+  finally{if(client)client.release();}
 });
 
 app.post("/api/coin/redeem", coinAuth, async (req,res) => {
   const coinAmount=Number(req.body.coinAmount);
   if(!Number.isSafeInteger(coinAmount)||coinAmount<1000||coinAmount>1000000000||coinAmount%1000!==0)
     return res.status(400).json({error:"Jumlah penukaran minimal 1.000 COIN dan harus kelipatan 1.000."});
-  const client=await pool.connect();
+  let client;
   try{
-    await ensureCoinAccountSchema(); await client.query("begin");
+    await ensureCoinAccountSchema();client=await pool.connect(); await client.query("begin");
     const wallet=await client.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1 for update",[req.coinUser.id]);
     if(!wallet.rowCount){await client.query("rollback");return res.status(404).json({error:"Dompet tidak ditemukan."});}
     const available=Number(wallet.rows[0].balance)-Number(wallet.rows[0].reserved_balance);
@@ -1189,8 +1190,8 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
     await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,-coinAmount,"Penukaran "+robuxAmount+" Robux (menunggu admin)","redemption_hold:"+created.rows[0].id]);
     await client.query("commit");
     res.status(201).json({redemption:created.rows[0],availableBalance:available-coinAmount});
-  }catch(e){try{await client.query("rollback")}catch(_){}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
-  finally{client.release();}
+  }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
+  finally{if(client)client.release();}
 });
 app.get("/api/coin/redemptions", coinAuth, async (req,res) => {
   try{await ensureCoinAccountSchema();const {rows}=await pool.query("select id,coin_amount,robux_amount,status,admin_note,created_at,updated_at,processed_at from public.omogek_coin_redemptions where user_id=$1 order by created_at desc limit 50",[req.coinUser.id]);res.json({redemptions:rows});}
@@ -1203,9 +1204,9 @@ app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
 app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) => {
   const id=Number(req.params.id),action=req.params.action,note=cleanText(req.body.note,240);
   if(!Number.isSafeInteger(id)||id<1||!["approve","reject","paid"].includes(action))return res.status(400).json({error:"Perintah penukaran tidak valid."});
-  const client=await pool.connect();
+  let client;
   try{
-    await ensureCoinAccountSchema();await client.query("begin");
+    await ensureCoinAccountSchema();client=await pool.connect();await client.query("begin");
     const found=await client.query("select id,user_id,coin_amount,robux_amount,status from public.omogek_coin_redemptions where id=$1 for update",[id]);
     if(!found.rowCount){await client.query("rollback");return res.status(404).json({error:"Permintaan tidak ditemukan."});}
     const item=found.rows[0];
@@ -1226,8 +1227,8 @@ app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) =
     }
     await client.query("commit");
     res.json({ok:true,status:action==="approve"?"approved":action==="reject"?"rejected":"paid"});
-  }catch(e){try{await client.query("rollback")}catch(_){}console.error(e);res.status(500).json({error:"Gagal memperbarui permintaan penukaran."});}
-  finally{client.release();}
+  }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Gagal memperbarui permintaan penukaran."});}
+  finally{if(client)client.release();}
 });
 
 app.get("/api/coin/health", async (_req, res) => {
