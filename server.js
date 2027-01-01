@@ -1225,6 +1225,7 @@ app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) =
       if(item.status!=="approved"){await client.query("rollback");return res.status(409).json({error:"Permintaan harus disetujui sebelum ditandai sudah dibayar."});}
       const wallet=await client.query("update public.omogek_wallets set balance=balance-$2,reserved_balance=reserved_balance-$2,updated_at=now() where user_id=$1 and balance >= $2 and reserved_balance >= $2 returning user_id",[item.user_id,item.coin_amount]);
       if(!wallet.rowCount)throw new Error("Saldo tertahan tidak ditemukan.");
+      await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_paid',$2,$3,$4)",[item.user_id,-Number(item.coin_amount),"Penukaran Robux telah dibayar (nominal "+item.robux_amount+" Robux)","redemption_paid:"+id]);
       await client.query("update public.omogek_coin_redemptions set status='paid',admin_note=coalesce($2,admin_note),updated_at=now(),processed_at=now() where id=$1",[id,note||null]);
     }
     await client.query("commit");
