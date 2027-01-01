@@ -26,6 +26,7 @@ const PORT = process.env.PORT || 3000;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 // Public game routes. The existing Redeem Race app remains unchanged.
+app.get("/account", (_req, res) => res.sendFile(path.join(__dirname, "public", "account.html")));
 app.get("/redeem", (_req, res) => res.sendFile(path.join(__dirname, "public", "redeem.html")));
 app.get("/admin", (_req, res) => res.redirect(302, "/redeem#admin"));
 app.get("/tts", (_req, res) => res.sendFile(path.join(__dirname, "public", "tts.html")));
