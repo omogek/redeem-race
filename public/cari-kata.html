@@ -5,7 +5,7 @@
 </style></head>
 <body><header><a class="brand brand-link" href="/"><span>OMO</span><span>GEK</span> QUIZ HUB</a><div class="live">● TIKTOK LIVE</div></header>
 <main class="wm-main">
-<section class="hero"><p class="eyebrow">WORD PUZZLE RACE</p><h1><span style="color:var(--lime)">CARI KATA</span></h1><p>Temukan semua kata dengan menggeser huruf pada papan.</p><a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a></section>
+<section class="hero"><p class="eyebrow">WORD PUZZLE RACE</p><h1><span style="color:var(--lime)">CARI KATA</span></h1><p>Temukan semua kata dengan menggeser huruf pada papan.</p><a class="hub-back" href="/">← KEMBALI KE QUIZ HUB</a> <a class="hub-back" href="/account">LOGIN / AKUN OMOGEK COIN</a></section>
 <section class="panel wm-panel"><div class="wm-top"><div><p class="eyebrow">RONDE BERLANGSUNG</p><h2 id="roundTitle">Menunggu host...</h2></div><div style="display:grid;justify-items:end;gap:7px"><span class="wm-status" id="roundStatus">MENUNGGU</span><span style="font:11px DM Mono,monospace;color:#54ef91">● <span id="onlineCount">0</span> ONLINE</span></div></div>
 <label class="tg-label" for="playerName">USERNAME PESERTA</label><input id="playerName" maxlength="40" placeholder="Masukkan username game" style="max-width:420px">
 <p class="wm-hint" id="instruction">Tekan huruf pertama, lalu geser ke huruf terakhir. Kata boleh horizontal, vertikal, atau diagonal.</p>
@@ -42,4 +42,4 @@ $("adminPassword").addEventListener("change",loadAdminWords);
 $("createRound").addEventListener("click",async()=>{const password=$("adminPassword").value;const words=$("wordsInput").value.split(/[\n,;]+/).map(x=>x.trim().toUpperCase()).filter(Boolean);try{const r=await fetch("/api/admin/cari-kata/rounds",{method:"POST",headers:{"Content-Type":"application/json","x-admin-password":password},body:JSON.stringify({title:$("roundName").value,words})});const d=await r.json();if(!r.ok)throw Error(d.error);$("adminMessage").textContent="Ronde berhasil dibuat.";latestState="";await loadState();await loadAdminWords()}catch(e){$("adminMessage").textContent=e.message}});
 $("closeRound").addEventListener("click",async()=>{if(!round)return;try{const r=await fetch("/api/admin/cari-kata/close",{method:"POST",headers:{"Content-Type":"application/json","x-admin-password":$("adminPassword").value},body:JSON.stringify({roundId:round.id})});const d=await r.json();if(!r.ok)throw Error(d.error);latestState="";await loadState()}catch(e){$("adminMessage").textContent=e.message}});
 loadState();setInterval(loadState,10000);setInterval(updatePresence,15000);
-</script></body></html>
+</script><script>(async()=>{try{const r=await fetch("/api/coin/me");if(!r.ok)return;const d=await r.json();const el=document.getElementById("playerName");if(el&&d.user?.robloxUsername){el.value=d.user.robloxUsername;el.readOnly=true;el.dispatchEvent(new Event("change"));}}catch(_){}})();</script></body></html>
