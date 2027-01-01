@@ -1269,7 +1269,7 @@ app.get("/api/coin/redemptions", coinAuth, async (req,res) => {
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat riwayat penukaran."});}
 });
 app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
-  try{await ensureCoinAccountSchema();const {rows}=await pool.query("select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,u.username,u.roblox_username,
+  try{await ensureCoinAccountSchema();const {rows}=await pool.query(`select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,u.username,u.roblox_username,
       coalesce((select json_agg(json_build_object(
         'eventType',e.event_type,
         'actorType',e.actor_type,
@@ -1281,7 +1281,7 @@ app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
       left join public.omogek_users actor on actor.id=e.actor_user_id
       where e.redemption_id=r.id),'[]'::json) as events
       from public.omogek_coin_redemptions r join public.omogek_users u on u.id=r.user_id
-      order by case r.status when 'pending' then 0 when 'approved' then 1 else 2 end,r.created_at asc limit 200");res.json({redemptions:rows});}
+      order by case r.status when 'pending' then 0 when 'approved' then 1 else 2 end,r.created_at asc limit 200`);res.json({redemptions:rows});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat permintaan penukaran."});}
 });
 app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) => {
