@@ -1163,7 +1163,7 @@ app.get("/api/coin/me", coinAuth, async (req, res) => {
   try {
     const { rows } = await pool.query("select id,transaction_type,amount,description,created_at from public.omogek_coin_transactions where user_id=$1 order by created_at desc limit 30", [req.coinUser.id]);
     const totalBalance=coinBigInt(req.coinUser.balance),reservedBalance=coinBigInt(req.coinUser.reserved_balance);
-    res.json({ user: { username: req.coinUser.username, robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: coinJsonInteger(totalBalance-reservedBalance), totalBalance: coinJsonInteger(totalBalance), reservedBalance: coinJsonInteger(reservedBalance) }, transactions: rows });
+    res.json({ user: { robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: coinJsonInteger(totalBalance-reservedBalance), totalBalance: coinJsonInteger(totalBalance), reservedBalance: coinJsonInteger(reservedBalance) }, transactions: rows });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat dompet." }); }
 });
 app.post("/api/coin/logout", async (req, res) => {
@@ -1192,7 +1192,7 @@ app.get("/api/admin/coin/users", adminOnly, async (req,res) => {
   const search=cleanText(req.query.q,80).toLowerCase();
   try{
     await ensureCoinAccountSchema();
-    const {rows}=await pool.query(`select u.id,u.username,u.roblox_username,u.email,u.account_status,u.created_at,
+    const {rows}=await pool.query(`select u.id,u.roblox_username,u.email,u.account_status,u.created_at,
       coalesce(w.balance,0)::bigint as balance,coalesce(w.reserved_balance,0)::bigint as reserved_balance,
       (coalesce(w.balance,0)-coalesce(w.reserved_balance,0))::bigint as available_balance
       from public.omogek_users u left join public.omogek_wallets w on w.user_id=u.id
@@ -1289,7 +1289,7 @@ app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
       coalesce((select json_agg(json_build_object(
         'eventType',e.event_type,
         'actorType',e.actor_type,
-        'actor',coalesce(e.admin_actor,actor.username,case when e.actor_type='system' then 'Sistem' else 'Peserta' end),
+        'actor',coalesce(e.admin_actor,actor.roblox_username,case when e.actor_type='system' then 'Sistem' else 'Peserta' end),
         'note',e.note,
         'createdAt',e.created_at
       ) order by e.created_at asc,e.id asc)
