@@ -509,17 +509,22 @@ app.post("/api/tts/reset-self", coinAuth, async (req, res) => {
   }
 });
 app.post("/api/admin/tts/reset", adminOnly, async (_req, res) => {
+  let client;
   try {
     await ensureTtsTable();
-    await pool.query("begin");
-    await pool.query("delete from public.tts_entries");
-    await pool.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, reward_round_id=reward_round_id+1, updated_at=now() where id=1");
-    await pool.query("commit");
+    client = await pool.connect();
+    await client.query("begin");
+    await client.query("select id from public.tts_board where id=1 for update");
+    await client.query("delete from public.tts_entries");
+    await client.query("update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, reward_round_id=reward_round_id+1, updated_at=now() where id=1");
+    await client.query("commit");
     res.json({ ok: true, message: "Papan TTS berhasil direset." });
   } catch (e) {
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error(e);
-    try { await pool.query("rollback"); } catch (_) {}
     res.status(500).json({ error: "Gagal mereset papan TTS." });
+  } finally {
+    if (client) client.release();
   }
 });
 
