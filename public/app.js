@@ -27,7 +27,7 @@ async function refresh(){
 function render(){
  const open=roundsCache.filter(r=>r.status==="open");
  $("rounds").innerHTML=roundsCache.length?roundsCache.map(r=>`<article class="round"><div><h3>${esc(r.game_name)} · ${esc(r.round_name)}</h3></div><span class="status">${r.status==="open"?"● OPEN":r.status==="claimed"?"✓ CLAIMED":"○ CLOSED"}</span>
- ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required value="${esc(participantNames.get(String(r.id))||"")}"><div class="code-fields" aria-label="Redeem code terdiri dari tiga bagian"><input name="codePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode 1" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode 2" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode 3" required autocomplete="off" autocapitalize="off" spellcheck="false"></div><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
+ ${r.status==="open"?`<form class="entry" data-round="${r.id}"><input name="username" maxlength="40" placeholder="Username game" required value="${esc(redeemUsername||participantNames.get(String(r.id))||"")}" ${redeemUsername?"readonly":""}><div class="code-fields" aria-label="Redeem code terdiri dari tiga bagian"><input name="codePart" maxlength="4" placeholder="AB12" aria-label="Bagian kode 1" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="CD34" aria-label="Bagian kode 2" required autocomplete="off" autocapitalize="off" spellcheck="false"><input name="codePart" maxlength="4" placeholder="EF56" aria-label="Bagian kode 3" required autocomplete="off" autocapitalize="off" spellcheck="false"></div><button type="submit">SUBMIT ↗</button></form>`:r.status==="claimed"?`<div class="muted">Pemenang: <strong>${esc(r.winner_username)}</strong></div>`:"<div class='muted'>Ronde belum dibuka host.</div>"}</article>`).join(""):'<p class="muted">Belum ada ronde. Tunggu host membuat ronde baru.</p>';
  const winners=roundsCache.filter(r=>r.winner_username);
  $("winners").innerHTML=winners.length?winners.map(r=>`<div class="winner"><span>${esc(r.game_name)} · ${esc(r.round_name)}<small class="redeemed-code">CODE: ${esc(String(r.redeemed_code||"").toUpperCase())}</small></span><strong>🏆 ${esc(r.winner_username)}</strong></div>`).join(""):'<p class="muted">Belum ada pemenang.</p>';
  if(!$("adminArea").hidden)renderAdmin();
@@ -132,4 +132,18 @@ $("adminRounds").onclick=async e=>{
  try{await api(`/api/admin/rounds/${b.dataset.id}/${b.dataset.action}`,{method:"POST"});toast("Status ronde diperbarui.");await refresh()}
  catch(err){toast(err.message,true)}
 };
-refresh();sendRedeemHeartbeat();setInterval(refresh,3000);setInterval(sendRedeemHeartbeat,20000);setInterval(refreshRedeemAdminOnline,10000);
+async function loadCoinIdentity(){
+ try{
+  const response=await fetch("/api/coin/me",{cache:"no-store"});
+  if(!response.ok)return;
+  const data=await response.json();
+  const identity=String(data.user?.robloxUsername||"").trim();
+  if(!identity)return;
+  redeemUsername=identity;
+  localStorage.setItem("omogek_redeem_username",identity);
+  roundsCache.forEach(round=>participantNames.set(String(round.id),identity));
+  refresh();
+  sendRedeemHeartbeat();
+ }catch(_){}
+}
+refresh();loadCoinIdentity();sendRedeemHeartbeat();setInterval(refresh,3000);setInterval(sendRedeemHeartbeat,20000);setInterval(refreshRedeemAdminOnline,10000);
