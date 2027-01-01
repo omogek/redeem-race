@@ -899,6 +899,151 @@ app.post("/api/admin/cari-kata/close",adminOnly,async(req,res)=>{
   catch(e){console.error(e);res.status(500).json({error:"Gagal menutup ronde."});}
 });
 
+
+// OMOGEK COIN accounts, sessions and wallets. Game reward integration is a separate phase.
+let coinAccountSchemaReady;
+async function ensureCoinAccountSchema() {
+  if (!coinAccountSchemaReady) {
+    coinAccountSchemaReady = (async () => {
+      await pool.query(\`create table if not exists public.omogek_users (
+        id bigserial primary key,
+        username varchar(24) not null,
+        username_key varchar(24) not null unique,
+        password_hash text not null,
+        roblox_username varchar(40) not null,
+        email varchar(254),
+        account_status text not null default 'active' check (account_status in ('active','disabled')),
+        created_at timestamptz not null default now()
+      )\`);
+      await pool.query(\`create table if not exists public.omogek_wallets (
+        user_id bigint primary key references public.omogek_users(id) on delete restrict,
+        balance bigint not null default 0 check (balance >= 0),
+        reserved_balance bigint not null default 0 check (reserved_balance >= 0 and reserved_balance <= balance),
+        updated_at timestamptz not null default now()
+      )\`);
+      await pool.query(\`create table if not exists public.omogek_sessions (
+        token_hash char(64) primary key,
+        user_id bigint not null references public.omogek_users(id) on delete cascade,
+        expires_at timestamptz not null,
+        created_at timestamptz not null default now()
+      )\`);
+      await pool.query("create index if not exists omogek_sessions_user_idx on public.omogek_sessions(user_id)");
+      await pool.query(\`create table if not exists public.omogek_coin_transactions (
+        id bigserial primary key,
+        user_id bigint not null references public.omogek_users(id) on delete restrict,
+        transaction_type text not null,
+        amount bigint not null check (amount <> 0),
+        description varchar(240) not null,
+        reference_key varchar(120),
+        created_at timestamptz not null default now()
+      )\`);
+      await pool.query("create unique index if not exists omogek_coin_reference_unique on public.omogek_coin_transactions(reference_key) where reference_key is not null");
+      await pool.query("create index if not exists omogek_coin_history_idx on public.omogek_coin_transactions(user_id,created_at desc)");
+    })().catch(error => { coinAccountSchemaReady = null; console.error("OMOGEK_COIN_SCHEMA_ERROR", error); throw error; });
+  }
+  return coinAccountSchemaReady;
+}
+function coinCookie(req, name) {
+  const raw = req.headers.cookie || "";
+  const part = raw.split(";").map(x => x.trim()).find(x => x.startsWith(name + "="));
+  return part ? decodeURIComponent(part.slice(name.length + 1)) : "";
+}
+function coinTokenHash(token) { return crypto.createHash("sha256").update(token).digest("hex"); }
+function coinSetSessionCookie(res, token, maxAge) {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  res.setHeader("Set-Cookie", "omogek_session=" + encodeURIComponent(token) + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" + maxAge + secure);
+}
+async function coinAuth(req, res, next) {
+  try {
+    await ensureCoinAccountSchema();
+    const token = coinCookie(req, "omogek_session");
+    if (!token || token.length > 200) return res.status(401).json({ error: "Silakan login terlebih dahulu." });
+    const { rows } = await pool.query(
+      \`select u.id,u.username,u.roblox_username,u.email,w.balance,w.reserved_balance
+       from public.omogek_sessions s join public.omogek_users u on u.id=s.user_id
+       join public.omogek_wallets w on w.user_id=u.id
+       where s.token_hash=$1 and s.expires_at>now() and u.account_status='active'\`,
+      [coinTokenHash(token)]
+    );
+    if (!rows.length) return res.status(401).json({ error: "Sesi login berakhir. Silakan login kembali." });
+    req.coinUser = rows[0]; next();
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memeriksa sesi akun." }); }
+}
+function coinPasswordHash(password, salt = crypto.randomBytes(16).toString("hex")) {
+  const key = crypto.scryptSync(password, salt, 64).toString("hex");
+  return "scrypt$" + salt + "$" + key;
+}
+function coinPasswordVerify(password, stored) {
+  const parts = String(stored || "").split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const actual = Buffer.from(coinPasswordHash(password, parts[1]).split("$")[2], "hex");
+  const expected = Buffer.from(parts[2], "hex");
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}
+app.post("/api/coin/register", async (req, res) => {
+  const username = cleanText(req.body.username, 24);
+  const robloxUsername = cleanText(req.body.robloxUsername, 40);
+  const email = cleanText(req.body.email, 254).toLowerCase() || null;
+  const password = typeof req.body.password === "string" ? req.body.password : "";
+  if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username OMOGEK harus 3–24 karakter (huruf, angka, underscore)." });
+  if (!/^[A-Za-z0-9_]{3,40}$/.test(robloxUsername)) return res.status(400).json({ error: "Roblox username tidak valid." });
+  if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password harus 8–128 karakter." });
+  if (email && (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
+  try {
+    await ensureCoinAccountSchema();
+    const client = await pool.connect();
+    try {
+      await client.query("begin");
+      const inserted = await client.query(
+        "insert into public.omogek_users(username,username_key,password_hash,roblox_username,email) values($1,$2,$3,$4,$5) returning id,username,roblox_username,email",
+        [username, username.toLowerCase(), coinPasswordHash(password), robloxUsername, email]
+      );
+      await client.query("insert into public.omogek_wallets(user_id,balance) values($1,0)", [inserted.rows[0].id]);
+      await client.query("commit");
+      const token = crypto.randomBytes(32).toString("hex");
+      await client.query("insert into public.omogek_sessions(token_hash,user_id,expires_at) values($1,$2,now()+interval '30 days')", [coinTokenHash(token), inserted.rows[0].id]);
+      coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
+      return res.status(201).json({ ok: true, user: inserted.rows[0], balance: 0 });
+    } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username OMOGEK sudah digunakan." }); throw e; }
+    finally { client.release(); }
+  } catch (e) { console.error("OMOGEK_REGISTER_ERROR", e); return res.status(500).json({ error: "Registrasi gagal. Silakan coba lagi." }); }
+});
+app.post("/api/coin/login", async (req, res) => {
+  const username = cleanText(req.body.username, 24).toLowerCase();
+  const password = typeof req.body.password === "string" ? req.body.password : "";
+  if (!username || !password) return res.status(400).json({ error: "Username dan password wajib diisi." });
+  try {
+    await ensureCoinAccountSchema();
+    const { rows } = await pool.query("select id,username,password_hash,account_status from public.omogek_users where username_key=$1", [username]);
+    const user = rows[0];
+    if (!user || user.account_status !== "active" || !coinPasswordVerify(password, user.password_hash))
+      return res.status(401).json({ error: "Username atau password salah." });
+    const token = crypto.randomBytes(32).toString("hex");
+    await pool.query("insert into public.omogek_sessions(token_hash,user_id,expires_at) values($1,$2,now()+interval '30 days')", [coinTokenHash(token), user.id]);
+    coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
+    return res.json({ ok: true });
+  } catch (e) { console.error("OMOGEK_LOGIN_ERROR", e); return res.status(500).json({ error: "Login gagal. Silakan coba lagi." }); }
+});
+app.get("/api/coin/me", coinAuth, async (req, res) => {
+  try {
+    const { rows } = await pool.query("select id,transaction_type,amount,description,created_at from public.omogek_coin_transactions where user_id=$1 order by created_at desc limit 30", [req.coinUser.id]);
+    res.json({ user: { username: req.coinUser.username, robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: Number(req.coinUser.balance), reservedBalance: Number(req.coinUser.reserved_balance) }, transactions: rows });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat dompet." }); }
+});
+app.post("/api/coin/logout", async (req, res) => {
+  try {
+    await ensureCoinAccountSchema();
+    const token = coinCookie(req, "omogek_session");
+    if (token) await pool.query("delete from public.omogek_sessions where token_hash=$1", [coinTokenHash(token)]);
+    coinSetSessionCookie(res, "", 0);
+    res.json({ ok: true });
+  } catch (e) { console.error(e); res.status(500).json({ error: "Logout gagal." }); }
+});
+app.get("/api/coin/health", async (_req, res) => {
+  try { await ensureCoinAccountSchema(); res.json({ ok: true, accountSystem: "ready" }); }
+  catch (_) { res.status(503).json({ ok: false, error: "Database OMOGEK COIN belum siap." }); }
+});
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 module.exports = app;
 
