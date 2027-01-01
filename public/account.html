@@ -25,7 +25,7 @@
 const $=id=>document.getElementById(id);let mode='login';
 function setMode(next){mode=next;$('loginForm').classList.toggle('account-hidden',next!=='login');$('registerForm').classList.toggle('account-hidden',next!=='register');$('loginTab').setAttribute('aria-selected',String(next==='login'));$('registerTab').setAttribute('aria-selected',String(next==='register'));$('authMessage').textContent='';}
 $('loginTab').onclick=()=>setMode('login');$('registerTab').onclick=()=>setMode('register');
-async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Terjadi kesalahan.');return d;}
+async function api(url,body){const r=await fetch(url,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});const d=await r.json();if(!r.ok){const error=new Error(d.error||'Terjadi kesalahan.');error.status=r.status;throw error;}return d;}
 function showDashboard(d){$('authArea').classList.add('account-hidden');$('dashboard').classList.remove('account-hidden');$('robloxName').textContent=d.user.robloxUsername;$('balance').textContent=Number(d.wallet.balance).toLocaleString('id-ID');$('reservedBalance').textContent=Number(d.wallet.reservedBalance||0).toLocaleString('id-ID')+' COIN';$('history').innerHTML='';$('noHistory').classList.toggle('account-hidden',d.transactions.length>0);for(const t of d.transactions){const li=document.createElement('li'),desc=document.createElement('span'),amt=document.createElement('strong');desc.textContent=t.description;const reservedEvent=t.transaction_type==='redemption_hold'||t.transaction_type==='redemption_refund';amt.textContent=reservedEvent?(t.transaction_type==='redemption_hold'?'DITAHAN':'DILEPAS'):(t.amount>0?'+':'')+Number(t.amount).toLocaleString('id-ID')+' COIN';amt.style.color=reservedEvent?'#98a5b8':t.amount>0?'#c6ff4d':'#ff9999';li.append(desc,amt);$('history').append(li);}}
 async function loadMe(){try{showDashboard(await api('/api/coin/me'));if(typeof refreshRedemptions==='function')await refreshRedemptions();}catch(e){$('authArea').classList.remove('account-hidden');$('dashboard').classList.add('account-hidden');}}
 $('loginForm').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await api('/api/coin/login',{username:f.get('username'),password:f.get('password')});await loadMe();}catch(err){$('authMessage').textContent=err.message;}};
@@ -50,15 +50,26 @@ async function refreshRedemptions(){
  }catch(e){$('redemptionHistory').textContent=e.message;}
 }
 $('redeemCoinAmount').addEventListener('input',()=>{const amount=Number($('redeemCoinAmount').value)||0;$('redeemRobuxPreview').textContent=(amount/100).toLocaleString('id-ID')+' Robux';});
+function redemptionRequestKey(amount){
+ const storageKey='omogek_coin_pending_redemption_v1',account=$('robloxName').textContent||'';
+ let pending=null;try{pending=JSON.parse(sessionStorage.getItem(storageKey)||'null');}catch(_){}
+ if(pending&&pending.amount===amount&&pending.account===account&&typeof pending.key==='string')return pending.key;
+ const key=typeof crypto.randomUUID==='function'?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+ sessionStorage.setItem(storageKey,JSON.stringify({amount,account,key}));return key;
+}
 $('redeemCoinForm').onsubmit=async e=>{
  e.preventDefault();const button=$('redeemCoinButton'),amount=Number($('redeemCoinAmount').value);
  button.disabled=true;$('redeemCoinMessage').textContent='';
+ const storageKey='omogek_coin_pending_redemption_v1',requestKey=redemptionRequestKey(amount);
  try{
-  await api('/api/coin/redeem',{coinAmount:amount});
+  await api('/api/coin/redeem',{coinAmount:amount,requestKey});
+  try{const pending=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(pending&&pending.key===requestKey)sessionStorage.removeItem(storageKey);}catch(_){}
   $('redeemCoinMessage').textContent='Permintaan penukaran berhasil dikirim. COIN ditahan sampai proses selesai.';
   await loadMe();await refreshRedemptions();
- }catch(err){$('redeemCoinMessage').textContent=err.message;}
- finally{button.disabled=false;}
+ }catch(err){
+  if(err.status&&err.status<500){try{const pending=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(pending&&pending.key===requestKey)sessionStorage.removeItem(storageKey);}catch(_){}}
+  $('redeemCoinMessage').textContent=err.message;
+ }finally{button.disabled=false;}
 };
 refreshRedemptions();
 </script></body></html>
