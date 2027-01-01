@@ -1120,7 +1120,7 @@ app.post("/api/coin/register", async (req, res) => {
     try {
       await client.query("begin");
       // Legacy internal columns remain populated, but are never used as participant identity.
-      const internalKey = "player_" + crypto.randomBytes(12).toString("hex");
+      const internalKey = "player_" + crypto.randomBytes(8).toString("hex");
       const inserted = await client.query(
         "insert into public.omogek_users(username,username_key,password_hash,roblox_username,email) values($1,$2,$3,$4,$5) returning id,roblox_username,email",
         [internalKey, internalKey, passwordHash, robloxUsername, email]
