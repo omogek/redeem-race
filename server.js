@@ -1002,7 +1002,9 @@ async function ensureCoinAccountSchema() {
 function coinCookie(req, name) {
   const raw = req.headers.cookie || "";
   const part = raw.split(";").map(x => x.trim()).find(x => x.startsWith(name + "="));
-  return part ? decodeURIComponent(part.slice(name.length + 1)) : "";
+  if (!part) return "";
+  try { return decodeURIComponent(part.slice(name.length + 1)); }
+  catch (_) { return ""; }
 }
 function coinTokenHash(token) { return crypto.createHash("sha256").update(token).digest("hex"); }
 function coinSetSessionCookie(res, token, maxAge) {
