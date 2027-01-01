@@ -932,7 +932,7 @@ app.post("/api/admin/cari-kata/close",adminOnly,async(req,res)=>{
 });
 
 
-// OMOGEK COIN accounts, sessions and wallets. Game reward integration is a separate phase.
+// OMOGEK COIN accounts, sessions, wallets, and server-validated game rewards.
 let coinAccountSchemaReady;
 async function ensureCoinAccountSchema() {
   if (!coinAccountSchemaReady) {
