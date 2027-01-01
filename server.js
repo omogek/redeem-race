@@ -60,10 +60,10 @@ async function ensureRedeemPresence() {
   }
   return redeemPresenceReady;
 }
-app.post("/api/redeem/heartbeat", async (req,res)=>{
+app.post("/api/redeem/heartbeat", coinAuth, async (req,res)=>{
   const participantId=req.body.participantId;
-  const username=cleanText(req.body.username,40);
-  if(!validParticipantId(participantId)||!username)return res.status(400).json({error:"ID dan username peserta wajib diisi."});
+  const username=req.coinUser.roblox_username;
+  if(!validParticipantId(participantId))return res.status(400).json({error:"ID peserta tidak valid."});
   try{
     await ensureRedeemPresence();
     await pool.query("insert into public.redeem_presence (participant_id,username,last_seen) values ($1,$2,now()) on conflict (participant_id) do update set username=excluded.username,last_seen=now()",[participantId,username]);
@@ -101,7 +101,7 @@ app.get("/api/state", async (_req, res) => {
 });
 
 const partCheckAttempts = new Map();
-app.post("/api/check-code-part", async (req, res) => {
+app.post("/api/check-code-part", coinAuth, async (req, res) => {
   const roundId = Number(req.body.roundId);
   const index = Number(req.body.index);
   const value = cleanText(req.body.value, 4).toUpperCase();
@@ -126,8 +126,8 @@ app.post("/api/check-code-part", async (req, res) => {
   }
 });
 
-app.post("/api/submit", async (req, res) => {
-  const username = cleanText(req.body.username, 40);
+app.post("/api/submit", coinAuth, async (req, res) => {
+  const username = req.coinUser.roblox_username;
   const code = cleanText(req.body.code, 120);
   const roundId = Number(req.body.roundId);
   if (!username) return res.status(400).json({ status: "USERNAME_REQUIRED", message: "USERNAME REQUIRED" });
@@ -373,9 +373,9 @@ async function ensureTtsPresenceTable() {
   }
   return ttsPresenceReady;
 }
-app.post("/api/tts/heartbeat", async (req, res) => {
+app.post("/api/tts/heartbeat", coinAuth, async (req, res) => {
   const participantId = req.body.participantId;
-  const username = cleanText(req.body.username, 40);
+  const username = req.coinUser.roblox_username;
   if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
   try {
     await ensureTtsPresenceTable();
@@ -430,8 +430,8 @@ app.get("/api/tts/state", async (req, res) => {
     res.status(500).json({ error: "Gagal memuat papan TTS." });
   }
 });
-app.post("/api/tts/fill", async (req, res) => {
-  const username = cleanText(req.body.username, 40);
+app.post("/api/tts/fill", coinAuth, async (req, res) => {
+  const username = req.coinUser.roblox_username;
   const participantId = req.body.participantId;
   const row = Number(req.body.row);
   const col = Number(req.body.col);
@@ -489,7 +489,7 @@ app.post("/api/tts/fill", async (req, res) => {
     if (client) client.release();
   }
 });
-app.post("/api/tts/reset-self", async (req, res) => {
+app.post("/api/tts/reset-self", coinAuth, async (req, res) => {
   const participantId = req.body.participantId;
   if (!validParticipantId(participantId))
     return res.status(400).json({ error: "ID peserta tidak valid." });
@@ -599,10 +599,10 @@ app.get("/api/tebak-gambar/image/:id", async (req, res) => {
     res.send(buffer);
   } catch (e) { console.error(e); res.sendStatus(500); }
 });
-app.post("/api/tebak-gambar/heartbeat", async (req, res) => {
+app.post("/api/tebak-gambar/heartbeat", coinAuth, async (req, res) => {
   const participantId = req.body.participantId;
-  const username = cleanText(req.body.username, 40);
-  if (!validParticipantId(participantId) || !username) return res.status(400).json({ error: "ID dan username peserta wajib diisi." });
+  const username = req.coinUser.roblox_username;
+  if (!validParticipantId(participantId)) return res.status(400).json({ error: "ID peserta tidak valid." });
   try {
     await ensureTgSchema();
     await pool.query("insert into public.tg_presence (participant_id,username,last_seen) values ($1,$2,now()) on conflict (participant_id) do update set username=excluded.username,last_seen=now()", [participantId,username]);
@@ -618,8 +618,8 @@ app.get("/api/admin/tebak-gambar/online", adminOnly, async (_req, res) => {
     res.json({ count: participants.length, participants });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat daftar peserta online." }); }
 });
-app.post("/api/tebak-gambar/answer", async (req, res) => {
-  const username = cleanText(req.body.username, 40);
+app.post("/api/tebak-gambar/answer", coinAuth, async (req, res) => {
+  const username = req.coinUser.roblox_username;
   const usernameKey = username.toLocaleLowerCase("id-ID");
   const answer = tgNormalize(req.body.answer);
   const roundId = Number(req.body.roundId);
@@ -832,7 +832,7 @@ async function ensureWordSearchPresence(){
  })().catch(e=>{wordSearchPresenceReady=null;throw e;});}
  return wordSearchPresenceReady;
 }
-app.post("/api/cari-kata/heartbeat",async(req,res)=>{
+app.post("/api/cari-kata/heartbeat",coinAuth,async(req,res)=>{
  const roundId=Number(req.body.roundId),participantId=req.body.participantId;
  if(!Number.isSafeInteger(roundId)||!validParticipantId(participantId))return res.status(400).json({error:"Data peserta tidak valid."});
  try{await ensureWordSearchSchema();await ensureWordSearchPresence();
@@ -851,14 +851,14 @@ app.get("/api/cari-kata/state",async(_req,res)=>{
   try{await ensureWordSearchSchema();const {rows}=await pool.query("select id,title,jsonb_array_length(words)::int as word_count,grid,status,winner_username,winner_at from public.word_search_rounds where status in ('open','won') order by id desc limit 1");res.json({round:rows[0]||null});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat ronde cari kata."});}
 });
-app.get("/api/cari-kata/progress",async(req,res)=>{
-  const roundId=Number(req.query.roundId),username=cleanText(req.query.username,40).toLocaleLowerCase("id-ID");
+app.get("/api/cari-kata/progress",coinAuth,async(req,res)=>{
+  const roundId=Number(req.query.roundId),username=req.coinUser.roblox_username.toLocaleLowerCase("id-ID");
   if(!Number.isSafeInteger(roundId)||!username)return res.status(400).json({error:"Data peserta tidak valid."});
   try{await ensureWordSearchSchema();const {rows}=await pool.query("select found_words from public.word_search_progress where round_id=$1 and username_key=$2",[roundId,username]);const foundWords=rows[0]?.found_words||[];const round=await pool.query("select grid from public.word_search_rounds where id=$1",[roundId]);res.json({foundCount:foundWords.length,foundCells:round.rows[0]?findWordCells(round.rows[0].grid,foundWords):[]});}
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat progress."});}
 });
-app.post("/api/cari-kata/claim",async(req,res)=>{
-  const roundId=Number(req.body.roundId),username=cleanText(req.body.username,40),usernameKey=username.toLocaleLowerCase("id-ID"),word=cleanText(req.body.word,20).toUpperCase().replace(/[^A-Z]/g,"");
+app.post("/api/cari-kata/claim",coinAuth,async(req,res)=>{
+  const roundId=Number(req.body.roundId),username=req.coinUser.roblox_username,usernameKey=username.toLocaleLowerCase("id-ID"),word=cleanText(req.body.word,20).toUpperCase().replace(/[^A-Z]/g,"");
   if(!Number.isSafeInteger(roundId)||!username||word.length<2)return res.status(400).json({error:"Username atau pilihan kata tidak valid."});
   let client;
   try{
