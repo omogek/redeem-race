@@ -1080,11 +1080,9 @@ async function coinCreditGameReward(client, gameKey, roundId, userId) {
 }
 const { hashPassword: coinPasswordHash, verifyPassword: coinPasswordVerify } = require("./coin-password");
 app.post("/api/coin/register", async (req, res) => {
-  const username = cleanText(req.body.username, 24);
   const robloxUsername = cleanText(req.body.robloxUsername, 40);
   const email = cleanText(req.body.email, 254).toLowerCase() || null;
   const password = typeof req.body.password === "string" ? req.body.password : "";
-  if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) return res.status(400).json({ error: "Username OMOGEK harus 3–24 karakter (huruf, angka, underscore)." });
   if (!/^[A-Za-z0-9_]{3,40}$/.test(robloxUsername)) return res.status(400).json({ error: "Roblox username tidak valid." });
   if (password.length < 8 || password.length > 128) return res.status(400).json({ error: "Password harus 8–128 karakter." });
   if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ error: "Format email tidak valid." });
@@ -1121,9 +1119,11 @@ app.post("/api/coin/register", async (req, res) => {
     const client = await pool.connect();
     try {
       await client.query("begin");
+      // Legacy internal columns remain populated, but are never used as participant identity.
+      const internalKey = "player_" + crypto.randomBytes(8).toString("hex");
       const inserted = await client.query(
-        "insert into public.omogek_users(username,username_key,password_hash,roblox_username,email) values($1,$2,$3,$4,$5) returning id,username,roblox_username,email",
-        [username, username.toLowerCase(), passwordHash, robloxUsername, email]
+        "insert into public.omogek_users(username,username_key,password_hash,roblox_username,email) values($1,$2,$3,$4,$5) returning id,roblox_username,email",
+        [internalKey, internalKey, passwordHash, robloxUsername, email]
       );
       await client.query("insert into public.omogek_wallets(user_id,balance) values($1,0)", [inserted.rows[0].id]);
       const token = crypto.randomBytes(32).toString("hex");
@@ -1131,21 +1131,21 @@ app.post("/api/coin/register", async (req, res) => {
       await client.query("commit");
       coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
       return res.status(201).json({ ok: true, user: inserted.rows[0], balance: 0 });
-    } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username OMOGEK atau Roblox username sudah terdaftar." }); throw e; }
+    } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username Roblox sudah terdaftar." }); throw e; }
     finally { client.release(); }
   } catch (e) { console.error("OMOGEK_REGISTER_ERROR", e); return res.status(500).json({ error: "Registrasi gagal. Silakan coba lagi." }); }
 });
 app.post("/api/coin/login", async (req, res) => {
-  const username = cleanText(req.body.username, 24).toLowerCase();
+  const robloxUsername = cleanText(req.body.robloxUsername, 40).toLowerCase();
   const password = typeof req.body.password === "string" ? req.body.password : "";
-  if (!username || !password) return res.status(400).json({ error: "Username dan password wajib diisi." });
+  if (!robloxUsername || !password) return res.status(400).json({ error: "Username Roblox dan password wajib diisi." });
   try {
     await ensureCoinAccountSchema();
     const ip = cleanText(req.ip || req.socket?.remoteAddress || "unknown", 100);
-    const attemptKey = coinTokenHash("omogek-login|" + ip + "|" + username);
+    const attemptKey = coinTokenHash("omogek-login|" + ip + "|" + robloxUsername);
     const limit = await pool.query("insert into public.omogek_login_attempts(attempt_key,window_started_at,attempts,blocked_until) values($1,now(),0,null) on conflict(attempt_key) do update set window_started_at=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then now() else public.omogek_login_attempts.window_started_at end, attempts=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then 0 else public.omogek_login_attempts.attempts end, blocked_until=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then null else public.omogek_login_attempts.blocked_until end returning attempts,blocked_until",[attemptKey]);
     if(limit.rows[0].blocked_until && new Date(limit.rows[0].blocked_until).getTime()>Date.now()) return res.status(429).json({error:"Terlalu banyak percobaan login. Coba lagi dalam 15 menit."});
-    const { rows } = await pool.query("select id,username,password_hash,account_status from public.omogek_users where username_key=$1", [username]);
+    const { rows } = await pool.query("select id,password_hash,account_status from public.omogek_users where lower(roblox_username)=$1", [robloxUsername]);
     const user = rows[0];
     if (!user || user.account_status !== "active" || !(await coinPasswordVerify(password, user.password_hash))) {
       const failed=await pool.query("update public.omogek_login_attempts set attempts=attempts+1, blocked_until=case when attempts+1 >= 5 then now()+interval '15 minutes' else blocked_until end where attempt_key=$1 returning attempts,blocked_until",[attemptKey]);
@@ -1163,7 +1163,7 @@ app.get("/api/coin/me", coinAuth, async (req, res) => {
   try {
     const { rows } = await pool.query("select id,transaction_type,amount,description,created_at from public.omogek_coin_transactions where user_id=$1 order by created_at desc limit 30", [req.coinUser.id]);
     const totalBalance=coinBigInt(req.coinUser.balance),reservedBalance=coinBigInt(req.coinUser.reserved_balance);
-    res.json({ user: { username: req.coinUser.username, robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: coinJsonInteger(totalBalance-reservedBalance), totalBalance: coinJsonInteger(totalBalance), reservedBalance: coinJsonInteger(reservedBalance) }, transactions: rows });
+    res.json({ user: { robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: coinJsonInteger(totalBalance-reservedBalance), totalBalance: coinJsonInteger(totalBalance), reservedBalance: coinJsonInteger(reservedBalance) }, transactions: rows });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat dompet." }); }
 });
 app.post("/api/coin/logout", async (req, res) => {
@@ -1192,11 +1192,11 @@ app.get("/api/admin/coin/users", adminOnly, async (req,res) => {
   const search=cleanText(req.query.q,80).toLowerCase();
   try{
     await ensureCoinAccountSchema();
-    const {rows}=await pool.query(`select u.id,u.username,u.roblox_username,u.email,u.account_status,u.created_at,
+    const {rows}=await pool.query(`select u.id,u.roblox_username,u.email,u.account_status,u.created_at,
       coalesce(w.balance,0)::bigint as balance,coalesce(w.reserved_balance,0)::bigint as reserved_balance,
       (coalesce(w.balance,0)-coalesce(w.reserved_balance,0))::bigint as available_balance
       from public.omogek_users u left join public.omogek_wallets w on w.user_id=u.id
-      where ($1='' or lower(u.username) like '%'||$1||'%' or lower(u.roblox_username) like '%'||$1||'%')
+      where ($1='' or lower(u.roblox_username) like '%'||$1||'%')
       order by u.created_at desc limit 200`,[search]);
     res.json({users:rows});
   }catch(e){console.error(e);res.status(500).json({error:"Gagal memuat akun peserta."});}
@@ -1206,7 +1206,7 @@ app.get("/api/admin/coin/transactions", adminOnly, async (req,res) => {
   if(userId!==null&&(!Number.isSafeInteger(userId)||userId<1))return res.status(400).json({error:"ID akun tidak valid."});
   try{
     await ensureCoinAccountSchema();
-    const {rows}=await pool.query(`select t.id,t.user_id,u.username,u.roblox_username,t.transaction_type,t.amount,t.description,t.reference_key,t.created_at
+    const {rows}=await pool.query(`select t.id,t.user_id,u.roblox_username,t.transaction_type,t.amount,t.description,t.reference_key,t.created_at
       from public.omogek_coin_transactions t join public.omogek_users u on u.id=t.user_id
       where ($1::bigint is null or t.user_id=$1) order by t.created_at desc limit 200`,[userId]);
     res.json({transactions:rows});
@@ -1285,11 +1285,11 @@ app.get("/api/coin/redemptions", coinAuth, async (req,res) => {
   catch(e){console.error(e);res.status(500).json({error:"Gagal memuat riwayat penukaran."});}
 });
 app.get("/api/admin/coin/redemptions", adminOnly, async (_req,res) => {
-  try{await ensureCoinAccountSchema();const {rows}=await pool.query(`select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,u.username,u.roblox_username,
+  try{await ensureCoinAccountSchema();const {rows}=await pool.query(`select r.id,r.coin_amount,r.robux_amount,r.status,r.admin_note,r.created_at,r.updated_at,r.processed_at,u.roblox_username,
       coalesce((select json_agg(json_build_object(
         'eventType',e.event_type,
         'actorType',e.actor_type,
-        'actor',coalesce(e.admin_actor,actor.username,case when e.actor_type='system' then 'Sistem' else 'Peserta' end),
+        'actor',coalesce(e.admin_actor,actor.roblox_username,case when e.actor_type='system' then 'Sistem' else 'Peserta' end),
         'note',e.note,
         'createdAt',e.created_at
       ) order by e.created_at asc,e.id asc)

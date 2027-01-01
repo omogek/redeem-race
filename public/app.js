@@ -110,7 +110,7 @@ async function loadCoinUsers(){
   if(!data.users?.length){host.textContent="Akun peserta tidak ditemukan.";return;}
   data.users.forEach(user=>{
    const card=document.createElement("div");card.style.cssText="padding:10px 0;border-bottom:1px solid #273244";
-   const title=document.createElement("strong");title.textContent="#"+user.id+" · "+user.username+" / Roblox: "+user.roblox_username;
+   const title=document.createElement("strong");title.textContent="#"+user.id+" · Username Roblox: "+user.roblox_username;
    const balance=document.createElement("p");balance.className="muted";balance.textContent="Saldo total "+formatCoin(user.balance)+" · Tersedia "+formatCoin(user.available_balance)+" · Tertahan "+formatCoin(user.reserved_balance)+" COIN";
    const status=document.createElement("p");status.className="muted";status.textContent="Status: "+user.account_status+" · Daftar: "+new Date(user.created_at).toLocaleString("id-ID");
    const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="LIHAT TRANSAKSI";view.addEventListener("click",()=>{ $("coinAdjustUserId").value=user.id;loadCoinTransactions(user.id);});
@@ -124,7 +124,7 @@ async function loadCoinTransactions(userId=null){
   if(!data.transactions?.length){host.textContent="Belum ada transaksi.";return;}
   data.transactions.forEach(item=>{
    const row=document.createElement("div");row.style.cssText="padding:8px 0;border-bottom:1px solid #273244";
-   const line=document.createElement("strong");line.textContent=item.username+" · "+(BigInt(String(item.amount??0))>0n?"+":"")+formatCoin(item.amount)+" COIN";
+   const line=document.createElement("strong");line.textContent=item.roblox_username+" · "+(BigInt(String(item.amount??0))>0n?"+":"")+formatCoin(item.amount)+" COIN";
    const detail=document.createElement("p");detail.className="muted";detail.textContent=item.transaction_type+" · "+item.description+" · "+new Date(item.created_at).toLocaleString("id-ID");
    row.append(line,detail);host.append(row);
   });
@@ -146,7 +146,7 @@ async function loadCoinRedemptions(){
   if(!(data.redemptions||[]).length){host.textContent="Belum ada permintaan penukaran.";return;}
   (data.redemptions||[]).forEach(item=>{
    const card=document.createElement("div");card.style.cssText="padding:12px 0;border-bottom:1px solid #273244";
-   const title=document.createElement("strong");title.textContent="#"+item.id+" · "+item.username+" ("+item.roblox_username+")";
+   const title=document.createElement("strong");title.textContent="#"+item.id+" · "+item.roblox_username;
    const detail=document.createElement("p");detail.className="muted";detail.textContent=Number(item.coin_amount).toLocaleString("id-ID")+" COIN → "+Number(item.robux_amount).toLocaleString("id-ID")+" Robux · "+String(item.status).toUpperCase();
    const note=document.createElement("input");note.type="text";note.maxLength=240;note.placeholder="Catatan admin (opsional)";note.style.cssText="max-width:320px;width:100%;padding:8px;margin:4px 8px 4px 0";
    card.append(title,detail);
