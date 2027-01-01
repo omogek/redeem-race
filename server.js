@@ -2,6 +2,7 @@ const express = require("express");
 const { Pool } = require("pg");
 const crypto = require("crypto");
 const { awardGameReward } = require("./coin-rewards");
+const { coinBigInt, coinJsonInteger } = require("./coin-money");
 const path = require("path");
 
 const app = express();
@@ -1127,7 +1128,8 @@ app.post("/api/coin/login", async (req, res) => {
 app.get("/api/coin/me", coinAuth, async (req, res) => {
   try {
     const { rows } = await pool.query("select id,transaction_type,amount,description,created_at from public.omogek_coin_transactions where user_id=$1 order by created_at desc limit 30", [req.coinUser.id]);
-    res.json({ user: { username: req.coinUser.username, robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: Number(req.coinUser.balance)-Number(req.coinUser.reserved_balance), totalBalance: Number(req.coinUser.balance), reservedBalance: Number(req.coinUser.reserved_balance) }, transactions: rows });
+    const totalBalance=coinBigInt(req.coinUser.balance),reservedBalance=coinBigInt(req.coinUser.reserved_balance);
+    res.json({ user: { username: req.coinUser.username, robloxUsername: req.coinUser.roblox_username, email: req.coinUser.email }, wallet: { balance: coinJsonInteger(totalBalance-reservedBalance), totalBalance: coinJsonInteger(totalBalance), reservedBalance: coinJsonInteger(reservedBalance) }, transactions: rows });
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memuat dompet." }); }
 });
 app.post("/api/coin/logout", async (req, res) => {
@@ -1185,14 +1187,15 @@ app.post("/api/admin/coin/adjust", adminOnly, async (req,res) => {
     await ensureCoinAccountSchema();client=await pool.connect();await client.query("begin");
     const wallet=await client.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1 for update",[userId]);
     if(!wallet.rowCount){await client.query("rollback");return res.status(404).json({error:"Dompet peserta tidak ditemukan."});}
-    const nextBalance=Number(wallet.rows[0].balance)+amount;
-    if(nextBalance<Number(wallet.rows[0].reserved_balance)){await client.query("rollback");return res.status(400).json({error:"Saldo tidak boleh lebih kecil dari saldo COIN tertahan."});}
-    if(nextBalance<0){await client.query("rollback");return res.status(400).json({error:"Saldo peserta tidak mencukupi untuk pengurangan ini."});}
-    await client.query("update public.omogek_wallets set balance=$2,updated_at=now() where user_id=$1",[userId,nextBalance]);
+    const nextBalance=coinBigInt(wallet.rows[0].balance)+BigInt(amount);
+    const reservedBalance=coinBigInt(wallet.rows[0].reserved_balance);
+    if(nextBalance<reservedBalance){await client.query("rollback");return res.status(400).json({error:"Saldo tidak boleh lebih kecil dari saldo COIN tertahan."});}
+    if(nextBalance<0n||nextBalance>9223372036854775807n){await client.query("rollback");return res.status(400).json({error:"Saldo peserta berada di luar batas yang didukung."});}
+    await client.query("update public.omogek_wallets set balance=$2,updated_at=now() where user_id=$1",[userId,nextBalance.toString()]);
     await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description) values($1,'admin_adjustment',$2,$3)",[userId,amount,"Penyesuaian admin: "+reason]);
     await client.query("insert into public.omogek_coin_admin_audit(user_id,admin_actor,amount,reason) values($1,'admin',$2,$3)",[userId,amount,reason]);
     await client.query("commit");
-    res.json({ok:true,balance:nextBalance,reservedBalance:Number(wallet.rows[0].reserved_balance)});
+    res.json({ok:true,balance:coinJsonInteger(nextBalance),reservedBalance:coinJsonInteger(reservedBalance)});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Penyesuaian saldo gagal."});}
   finally{if(client)client.release();}
 });
@@ -1208,20 +1211,20 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
     await ensureCoinAccountSchema();client=await pool.connect();await client.query("begin");
     const wallet=await client.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1 for update",[req.coinUser.id]);
     if(!wallet.rowCount){await client.query("rollback");return res.status(404).json({error:"Dompet tidak ditemukan."});}
-    const available=Number(wallet.rows[0].balance)-Number(wallet.rows[0].reserved_balance);
+    const available=coinBigInt(wallet.rows[0].balance)-coinBigInt(wallet.rows[0].reserved_balance);
     const existing=await client.query("select id,coin_amount,robux_amount,status,created_at from public.omogek_coin_redemptions where user_id=$1 and request_key=$2",[req.coinUser.id,requestKey]);
     if(existing.rowCount){
-      if(Number(existing.rows[0].coin_amount)!==coinAmount){await client.query("rollback");return res.status(409).json({error:"Kunci permintaan sudah digunakan untuk nominal berbeda. Silakan mulai permintaan baru."});}
+      if(coinBigInt(existing.rows[0].coin_amount)!==BigInt(coinAmount)){await client.query("rollback");return res.status(409).json({error:"Kunci permintaan sudah digunakan untuk nominal berbeda. Silakan mulai permintaan baru."});}
       await client.query("commit");
-      return res.status(200).json({redemption:existing.rows[0],availableBalance:available,reused:true});
+      return res.status(200).json({redemption:existing.rows[0],availableBalance:coinJsonInteger(available),reused:true});
     }
-    if(coinAmount>available){await client.query("rollback");return res.status(400).json({error:"Saldo COIN tersedia tidak mencukupi."});}
+    if(BigInt(coinAmount)>available){await client.query("rollback");return res.status(400).json({error:"Saldo COIN tersedia tidak mencukupi."});}
     const robuxAmount=coinAmount/100;
     const created=await client.query("insert into public.omogek_coin_redemptions(user_id,coin_amount,robux_amount,request_key) values($1,$2,$3,$4) returning id,coin_amount,robux_amount,status,created_at",[req.coinUser.id,coinAmount,robuxAmount,requestKey]);
     await client.query("update public.omogek_wallets set reserved_balance=reserved_balance+$2,updated_at=now() where user_id=$1",[req.coinUser.id,coinAmount]);
     await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,0,"Penahanan "+coinAmount+" COIN untuk penukaran "+robuxAmount+" Robux","redemption_hold:"+created.rows[0].id]);
     await client.query("commit");
-    res.status(201).json({redemption:created.rows[0],availableBalance:available-coinAmount,reused:false});
+    res.status(201).json({redemption:created.rows[0],availableBalance:coinJsonInteger(available-BigInt(coinAmount)),reused:false});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
   finally{if(client)client.release();}
 });
