@@ -47,7 +47,19 @@ async function refreshRedemptions(){
    status.className='redemption-status';status.textContent=redemptionStatus[item.status]||item.status.toUpperCase();
    right.append(status);
    if(item.admin_note){const note=document.createElement('small');note.className='account-note';note.textContent=' · '+item.admin_note;right.append(note);}
-   li.append(left,right);host.append(li);
+   li.append(left,right);
+   const history=document.createElement('details');history.style.cssText='flex-basis:100%;margin-top:8px';
+   const summary=document.createElement('summary');summary.textContent='RIWAYAT STATUS ('+(item.events||[]).length+')';summary.style.cursor='pointer';
+   const timeline=document.createElement('ol');timeline.style.cssText='margin:8px 0 0 20px;padding:0;color:#98a5b8;font-size:12px';
+   const labels={requested:'Permintaan dibuat',approved:'Disetujui admin',rejected:'Ditolak · COIN dikembalikan',paid:'Robux ditandai sudah dibayar'};
+   (item.events||[]).forEach(event=>{
+    const entry=document.createElement('li');entry.style.margin='6px 0';
+    const date=new Date(event.createdAt);entry.textContent=(Number.isNaN(date.getTime())?'Waktu tidak tersedia':date.toLocaleString('id-ID'))+' · '+(labels[event.eventType]||event.eventType);
+    if(event.note)entry.textContent+=' · Catatan: '+event.note;
+    timeline.append(entry);
+   });
+   if(!(item.events||[]).length){const empty=document.createElement('li');empty.textContent='Belum ada riwayat aktivitas.';timeline.append(empty);}
+   history.append(summary,timeline);li.append(history);host.append(li);
   }
  }catch(e){$('redemptionHistory').textContent=e.message;}
 }
