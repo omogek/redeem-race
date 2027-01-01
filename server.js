@@ -1061,10 +1061,17 @@ app.post("/api/coin/register", async (req, res) => {
       insert into public.omogek_login_attempts(attempt_key,window_started_at,attempts,blocked_until)
       values($1,now(),1,null)
       on conflict(attempt_key) do update set
-        window_started_at=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then now() else public.omogek_login_attempts.window_started_at end,
-        attempts=case when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then 1 else public.omogek_login_attempts.attempts+1 end,
+        window_started_at=case
+          when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
+            or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now()) then now()
+          else public.omogek_login_attempts.window_started_at end,
+        attempts=case
+          when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
+            or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now()) then 1
+          else public.omogek_login_attempts.attempts+1 end,
         blocked_until=case
-          when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes' then null
+          when public.omogek_login_attempts.window_started_at < now()-interval '15 minutes'
+            or (public.omogek_login_attempts.blocked_until is not null and public.omogek_login_attempts.blocked_until <= now()) then null
           when public.omogek_login_attempts.blocked_until > now() then public.omogek_login_attempts.blocked_until
           when public.omogek_login_attempts.attempts >= 5 then now()+interval '15 minutes'
           else public.omogek_login_attempts.blocked_until
