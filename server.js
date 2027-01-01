@@ -1015,6 +1015,18 @@ async function ensureCoinAccountSchema() {
       await pool.query("create unique index if not exists omogek_redemptions_request_key_idx on public.omogek_coin_redemptions(user_id,request_key) where request_key is not null");
       await pool.query("create index if not exists omogek_redemptions_user_idx on public.omogek_coin_redemptions(user_id,created_at desc)");
       await pool.query("create index if not exists omogek_redemptions_status_idx on public.omogek_coin_redemptions(status,created_at)");
+      await pool.query(`create table if not exists public.omogek_coin_redemption_events (
+        id bigserial primary key,
+        redemption_id bigint not null references public.omogek_coin_redemptions(id) on delete restrict,
+        event_type text not null check (event_type in ('requested','approved','rejected','paid')),
+        actor_type text not null check (actor_type in ('user','admin','system')),
+        actor_user_id bigint references public.omogek_users(id) on delete restrict,
+        admin_actor varchar(80),
+        note varchar(240),
+        created_at timestamptz not null default now(),
+        unique(redemption_id,event_type)
+      )`);
+      await pool.query("create index if not exists omogek_redemption_events_history_idx on public.omogek_coin_redemption_events(redemption_id,created_at)");
       await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
         select r.user_id,'redemption_paid',-r.coin_amount,'Penukaran Robux telah dibayar (nominal '||r.robux_amount||' Robux)','redemption_paid:'||r.id
         from public.omogek_coin_redemptions r
@@ -1246,6 +1258,7 @@ app.post("/api/coin/redeem", coinAuth, async (req,res) => {
     const created=await client.query("insert into public.omogek_coin_redemptions(user_id,coin_amount,robux_amount,request_key) values($1,$2,$3,$4) returning id,coin_amount,robux_amount,status,created_at",[req.coinUser.id,coinAmount,robuxAmount,requestKey]);
     await client.query("update public.omogek_wallets set reserved_balance=reserved_balance+$2,updated_at=now() where user_id=$1",[req.coinUser.id,coinAmount]);
     await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,0,"Penahanan "+coinAmount+" COIN untuk penukaran "+robuxAmount+" Robux","redemption_hold:"+created.rows[0].id]);
+    await client.query("insert into public.omogek_coin_redemption_events(redemption_id,event_type,actor_type,actor_user_id) values($1,'requested','user',$2)",[created.rows[0].id,req.coinUser.id]);
     await client.query("commit");
     res.status(201).json({redemption:created.rows[0],availableBalance:coinJsonInteger(available-BigInt(coinAmount)),reused:false});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
@@ -1271,18 +1284,21 @@ app.post("/api/admin/coin/redemptions/:id/:action", adminOnly, async (req,res) =
     if(action==="approve"){
       if(item.status!=="pending"){await client.query("rollback");return res.status(409).json({error:"Hanya permintaan pending yang dapat disetujui."});}
       await client.query("update public.omogek_coin_redemptions set status='approved',admin_note=$2,updated_at=now(),processed_at=now() where id=$1",[id,note||null]);
+      await client.query("insert into public.omogek_coin_redemption_events(redemption_id,event_type,actor_type,admin_actor,note) values($1,'approved','admin','admin',$2)",[id,note||null]);
     }else if(action==="reject"){
       if(!["pending","approved"].includes(item.status)){await client.query("rollback");return res.status(409).json({error:"Permintaan ini tidak dapat ditolak lagi."});}
       const release=await client.query("update public.omogek_wallets set reserved_balance=reserved_balance-$2,updated_at=now() where user_id=$1 and reserved_balance >= $2 returning user_id",[item.user_id,item.coin_amount]);
       if(!release.rowCount)throw new Error("Saldo tertahan tidak ditemukan.");
       await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_refund',$2,$3,$4)",[item.user_id,0,"Pelepasan penahanan "+item.coin_amount+" COIN dari penukaran yang ditolak","redemption_refund:"+id]);
       await client.query("update public.omogek_coin_redemptions set status='rejected',admin_note=$2,updated_at=now(),processed_at=now() where id=$1",[id,note||null]);
+      await client.query("insert into public.omogek_coin_redemption_events(redemption_id,event_type,actor_type,admin_actor,note) values($1,'rejected','admin','admin',$2)",[id,note||null]);
     }else{
       if(item.status!=="approved"){await client.query("rollback");return res.status(409).json({error:"Permintaan harus disetujui sebelum ditandai sudah dibayar."});}
       const wallet=await client.query("update public.omogek_wallets set balance=balance-$2,reserved_balance=reserved_balance-$2,updated_at=now() where user_id=$1 and balance >= $2 and reserved_balance >= $2 returning user_id",[item.user_id,item.coin_amount]);
       if(!wallet.rowCount)throw new Error("Saldo tertahan tidak ditemukan.");
       await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_paid',$2,$3,$4)",[item.user_id,-Number(item.coin_amount),"Penukaran Robux telah dibayar (nominal "+item.robux_amount+" Robux)","redemption_paid:"+id]);
       await client.query("update public.omogek_coin_redemptions set status='paid',admin_note=coalesce($2,admin_note),updated_at=now(),processed_at=now() where id=$1",[id,note||null]);
+      await client.query("insert into public.omogek_coin_redemption_events(redemption_id,event_type,actor_type,admin_actor,note) values($1,'paid','admin','admin',$2)",[id,note||null]);
     }
     await client.query("commit");
     res.json({ok:true,status:action==="approve"?"approved":action==="reject"?"rejected":"paid"});
