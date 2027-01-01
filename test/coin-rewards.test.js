@@ -34,6 +34,13 @@ test("uses the default reward when a game has no override", async () => {
   assert.equal(client.calls.some(x => x.sql.startsWith("insert into public.omogek_game_rewards")), true);
 });
 
+test("rejects an invalid configured reward amount before writing reward records", async () => {
+  const client = fakeClient({ gameConfig: { amount: "not-a-number", enabled: true } });
+  await assert.rejects(awardGameReward(client, "tts", 4, 7), /Konfigurasi hadiah COIN tidak valid/);
+  assert.equal(client.calls.some(x => x.sql.startsWith("insert into public.omogek_game_rewards")), false);
+  assert.equal(client.calls.some(x => x.sql.startsWith("update public.omogek_wallets")), false);
+});
+
 test("does not create a reward when the game reward is disabled", async () => {
   const client = fakeClient({ gameConfig: { amount: "75", enabled: false } });
   assert.equal(await awardGameReward(client, "cari_kata", 3, 7), 0);
