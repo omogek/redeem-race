@@ -17,9 +17,11 @@ async function awardGameReward(client, gameKey, roundId, userId) {
     )
   ).rows[0] || { amount: 50, enabled: true };
 
-  if (!config.enabled || Number(config.amount) <= 0) return 0;
-
   const amount = Number(config.amount);
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > 1000000000) {
+    throw new Error("Konfigurasi hadiah COIN tidak valid.");
+  }
+  if (!config.enabled || amount === 0) return 0;
   const roundKey = String(roundId);
   const referenceKey = "game_reward:" + gameKey + ":" + roundKey;
   const reward = await client.query(
