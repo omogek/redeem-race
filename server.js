@@ -556,6 +556,7 @@ async function ensureTgSchema() {
       await pool.query("alter table public.tg_rounds add column if not exists clue varchar(250) not null default ''");
       await pool.query("alter table public.tg_rounds add column if not exists focus_x integer not null default 50");
       await pool.query("alter table public.tg_rounds add column if not exists focus_y integer not null default 50");
+      await pool.query("alter table public.tg_rounds add column if not exists reward_round_id bigint not null default 1");
       await pool.query(`create table if not exists public.tg_answer_attempts (
         id bigserial primary key,
         round_id bigint not null references public.tg_rounds(id) on delete cascade,
@@ -639,7 +640,7 @@ app.post("/api/tebak-gambar/answer", coinAuth, async (req, res) => {
     await ensureTgSchema();
     client = await pool.connect();
     await client.query("begin");
-    const found = await client.query("select id, answer, accepted_answers, status, winner_username from public.tg_rounds where id=$1 for update", [roundId]);
+    const found = await client.query("select id, answer, accepted_answers, status, winner_username, reward_round_id from public.tg_rounds where id=$1 for update", [roundId]);
     if (!found.rowCount) { await client.query("rollback"); return res.status(404).json({ status: "NOT_FOUND" }); }
     const round = found.rows[0];
     if (round.status === "won") { await client.query("commit"); return res.status(409).json({ status: "WON", winner: round.winner_username }); }
@@ -686,7 +687,7 @@ app.post("/api/tebak-gambar/answer", coinAuth, async (req, res) => {
       return res.json({ status: "WRONG", remaining, error: "Jawaban belum tepat. Sisa percobaan: " + remaining + "." });
     }
     await client.query("update public.tg_rounds set status='won', winner_username=$2, winner_at=now() where id=$1", [roundId, username]);
-    await coinCreditGameReward(client, "tebak_gambar", roundId, req.coinUser.id);
+    await coinCreditGameReward(client, "tebak_gambar", String(round.id) + ":" + String(round.reward_round_id), req.coinUser.id);
     await client.query("commit");
     res.json({ status: "SUCCESS", winner: username, remaining });
   } catch (e) {
@@ -739,33 +740,52 @@ app.delete("/api/admin/tebak-gambar/rounds/:id", adminOnly, async (req, res) => 
   }
 });
 app.post("/api/admin/tebak-gambar/new-session", adminOnly, async (_req, res) => {
+  let client;
   try {
     await ensureTgSchema();
-    await pool.query("delete from public.tg_answer_attempts where round_id in (select id from public.tg_rounds where status='won')");
-    const { rowCount } = await pool.query(
-      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where status='won'"
+    client = await pool.connect();
+    await client.query("begin");
+    await client.query("select id from public.tg_rounds where status='won' for update");
+    await client.query("delete from public.tg_answer_attempts where round_id in (select id from public.tg_rounds where status='won')");
+    const { rowCount } = await client.query(
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8, reward_round_id=reward_round_id+1 where status='won'"
     );
+    await client.query("commit");
     res.json({ ok: true, clearedWinners: rowCount });
   } catch (error) {
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error("TEBAK_GAMBAR_NEW_SESSION_ERROR", error);
     res.status(500).json({ error: "Gagal menghapus leaderboard." });
+  } finally {
+    if (client) client.release();
   }
 });
 app.post("/api/admin/tebak-gambar/replay-winner", adminOnly, async (req, res) => {
   const id = Number(req.body.roundId);
   if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: "Ronde tidak valid." });
+  let client;
   try {
     await ensureTgSchema();
-    await pool.query("delete from public.tg_answer_attempts where round_id=$1", [id]);
-    const { rows } = await pool.query(
-      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8 where id=$1 and status='won' returning id, status, zoom_level",
+    client = await pool.connect();
+    await client.query("begin");
+    await client.query("select id from public.tg_rounds where id=$1 and status='won' for update", [id]);
+    await client.query("delete from public.tg_answer_attempts where round_id=$1", [id]);
+    const { rows } = await client.query(
+      "update public.tg_rounds set status='open', winner_username=null, winner_at=null, zoom_level=8, reward_round_id=reward_round_id+1 where id=$1 and status='won' returning id, status, zoom_level",
       [id]
     );
-    if (!rows.length) return res.status(409).json({ error: "Pemenang tidak ditemukan atau ronde sudah dibuka kembali." });
+    if (!rows.length) {
+      await client.query("rollback");
+      return res.status(409).json({ error: "Pemenang tidak ditemukan atau ronde sudah dibuka kembali." });
+    }
+    await client.query("commit");
     res.json({ ok: true, round: rows[0] });
   } catch (error) {
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error("TEBAK_GAMBAR_REPLAY_WINNER_ERROR", error);
     res.status(500).json({ error: "Gagal membuka ulang ronde pemenang." });
+  } finally {
+    if (client) client.release();
   }
 });
 app.post("/api/admin/tebak-gambar/reveal", adminOnly, async (req, res) => {
@@ -916,7 +936,7 @@ let coinAccountSchemaReady;
 async function ensureCoinAccountSchema() {
   if (!coinAccountSchemaReady) {
     coinAccountSchemaReady = (async () => {
-      await pool.query(\`create table if not exists public.omogek_users (
+      await pool.query(`create table if not exists public.omogek_users (
         id bigserial primary key,
         username varchar(24) not null,
         username_key varchar(24) not null unique,
@@ -925,23 +945,23 @@ async function ensureCoinAccountSchema() {
         email varchar(254),
         account_status text not null default 'active' check (account_status in ('active','disabled')),
         created_at timestamptz not null default now()
-      )\`);
-      await pool.query(\`create table if not exists public.omogek_wallets (
+      )`);
+      await pool.query(`create table if not exists public.omogek_wallets (
         user_id bigint primary key references public.omogek_users(id) on delete restrict,
         balance bigint not null default 0 check (balance >= 0),
         reserved_balance bigint not null default 0 check (reserved_balance >= 0 and reserved_balance <= balance),
         updated_at timestamptz not null default now()
-      )\`);
-      await pool.query(\`create table if not exists public.omogek_sessions (
+      )`);
+      await pool.query(`create table if not exists public.omogek_sessions (
         token_hash char(64) primary key,
         user_id bigint not null references public.omogek_users(id) on delete cascade,
         expires_at timestamptz not null,
         created_at timestamptz not null default now()
-      )\`);
+      )`);
       await pool.query("create index if not exists omogek_sessions_user_idx on public.omogek_sessions(user_id)");
       await pool.query("create table if not exists public.omogek_login_attempts (attempt_key char(64) primary key, window_started_at timestamptz not null default now(), attempts integer not null default 0, blocked_until timestamptz)");
       await pool.query("create unique index if not exists omogek_roblox_username_unique on public.omogek_users(lower(roblox_username))");
-      await pool.query(\`create table if not exists public.omogek_coin_transactions (
+      await pool.query(`create table if not exists public.omogek_coin_transactions (
         id bigserial primary key,
         user_id bigint not null references public.omogek_users(id) on delete restrict,
         transaction_type text not null,
@@ -949,7 +969,7 @@ async function ensureCoinAccountSchema() {
         description varchar(240) not null,
         reference_key varchar(120),
         created_at timestamptz not null default now()
-      )\`);
+      )`);
       await pool.query("create unique index if not exists omogek_coin_reference_unique on public.omogek_coin_transactions(reference_key) where reference_key is not null");
       await pool.query("create index if not exists omogek_coin_history_idx on public.omogek_coin_transactions(user_id,created_at desc)");
       await pool.query(`create table if not exists public.omogek_game_reward_config (game_key varchar(40) primary key, amount bigint not null check (amount >= 0), enabled boolean not null default true, updated_at timestamptz not null default now())`);
@@ -994,10 +1014,10 @@ async function coinAuth(req, res, next) {
     const token = coinCookie(req, "omogek_session");
     if (!token || token.length > 200) return res.status(401).json({ error: "Silakan login terlebih dahulu." });
     const { rows } = await pool.query(
-      \`select u.id,u.username,u.roblox_username,u.email,w.balance,w.reserved_balance
+      `select u.id,u.username,u.roblox_username,u.email,w.balance,w.reserved_balance
        from public.omogek_sessions s join public.omogek_users u on u.id=s.user_id
        join public.omogek_wallets w on w.user_id=u.id
-       where s.token_hash=$1 and s.expires_at>now() and u.account_status='active'\`,
+       where s.token_hash=$1 and s.expires_at>now() and u.account_status='active'`,
       [coinTokenHash(token)]
     );
     if (!rows.length) return res.status(401).json({ error: "Sesi login berakhir. Silakan login kembali." });
