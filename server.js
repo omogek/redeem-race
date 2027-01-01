@@ -1126,8 +1126,9 @@ app.get("/api/admin/coin/rewards", adminOnly, async (_req,res) => {
   catch(e) { console.error(e); res.status(500).json({error:"Gagal memuat pengaturan hadiah."}); }
 });
 app.put("/api/admin/coin/rewards/:gameKey", adminOnly, async (req,res) => {
-  const gameKey=cleanText(req.params.gameKey,40).toLowerCase(), amount=Number(req.body.amount), enabled=req.body.enabled!==false;
-  if(!/^[a-z0-9_]{2,40}$/.test(gameKey)||!Number.isSafeInteger(amount)||amount<0||amount>1000000000) return res.status(400).json({error:"Pengaturan hadiah tidak valid."});
+  const gameKey=cleanText(req.params.gameKey,40).toLowerCase();
+  const rawAmount=req.body.amount, amount=Number(rawAmount), enabled=req.body.enabled;
+  if(!/^[a-z0-9_]{2,40}$/.test(gameKey)||rawAmount===null||rawAmount===undefined||String(rawAmount).trim()===""||!Number.isSafeInteger(amount)||amount<0||amount>1000000000||typeof enabled!=="boolean") return res.status(400).json({error:"Pengaturan hadiah tidak valid."});
   try { await ensureCoinAccountSchema(); const {rows}=await pool.query("insert into public.omogek_game_reward_config(game_key,amount,enabled,updated_at) values($1,$2,$3,now()) on conflict(game_key) do update set amount=excluded.amount,enabled=excluded.enabled,updated_at=now() returning game_key,amount,enabled,updated_at",[gameKey,amount,enabled]); res.json({reward:rows[0]}); }
   catch(e) { console.error(e); res.status(500).json({error:"Gagal menyimpan pengaturan hadiah."}); }
 });
