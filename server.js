@@ -485,7 +485,7 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     const state = ttsPublicState(finalBoard, letters);
     return res.json({ ...state, won: completed && finalBoard.winner_username === username, message: completed ? "Selamat! Kamu menyelesaikan seluruh TTS!" : "Jawaban tersimpan." });
   } catch (e) {
-    await client.query("rollback");
+    if (client) { try { await client.query("rollback"); } catch (_) {} }
     console.error(e);
     res.status(500).json({ error: "Gagal menyimpan jawaban." });
   } finally {
