@@ -262,6 +262,9 @@ let ttsTableReady;
 async function ensureTtsTable() {
   if (!ttsTableReady) {
     ttsTableReady = (async () => {
+      // TTS progress ownership references OMOGEK accounts; initialize the
+      // account schema before applying the ownership migration.
+      await ensureCoinAccountSchema();
       await pool.query(`create table if not exists public.tts_board (
         id integer primary key default 1 check (id = 1),
         letters jsonb not null default '{}'::jsonb,
