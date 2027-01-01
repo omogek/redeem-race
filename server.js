@@ -1000,9 +1000,9 @@ app.post("/api/coin/register", async (req, res) => {
         [username, username.toLowerCase(), coinPasswordHash(password), robloxUsername, email]
       );
       await client.query("insert into public.omogek_wallets(user_id,balance) values($1,0)", [inserted.rows[0].id]);
-      await client.query("commit");
       const token = crypto.randomBytes(32).toString("hex");
       await client.query("insert into public.omogek_sessions(token_hash,user_id,expires_at) values($1,$2,now()+interval '30 days')", [coinTokenHash(token), inserted.rows[0].id]);
+      await client.query("commit");
       coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
       return res.status(201).json({ ok: true, user: inserted.rows[0], balance: 0 });
     } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username OMOGEK sudah digunakan." }); throw e; }
