@@ -302,7 +302,7 @@ async function ensureTtsTable() {
           }
           await client.query("delete from public.tts_entries");
           await client.query(
-            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=12, updated_at=now() where id=1"
+            "update public.tts_board set letters='{}'::jsonb, status='open', winner_username=null, winner_at=null, layout_version=12, reward_round_id=reward_round_id+1, updated_at=now() where id=1"
           );
         }
         await client.query("commit");
