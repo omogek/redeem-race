@@ -98,8 +98,21 @@ async function refreshRedeemAdminOnline(){
   else data.participants.forEach(person=>{const li=document.createElement("li");li.textContent=person.username;list.append(li)});
  }catch(e){$("redeemAdminOnlineHint").textContent=e.message;$("redeemAdminOnlineList").replaceChildren()}
 }
-$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
+const rewardLabels={redeem_race:"Redeem Race",tts:"TTS",tebak_gambar:"Tebak Gambar",cari_kata:"Cari Kata",default:"Game Baru (Default)"};
+async function loadCoinRewards(){
+ try{const data=await api("/api/admin/coin/rewards");const host=$("coinRewardAdmin");host.replaceChildren();
+  (data.rewards||[]).forEach(item=>{const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #273244";
+   const label=document.createElement("strong");label.textContent=rewardLabels[item.game_key]||item.game_key.replace(/_/g," ");
+   const controls=document.createElement("div");controls.style.cssText="display:flex;align-items:center;gap:8px;flex-wrap:wrap";
+   const amount=document.createElement("input");amount.type="number";amount.min="0";amount.max="1000000000";amount.step="1";amount.value=item.amount;amount.style.width="110px";amount.setAttribute("aria-label","Jumlah COIN "+label.textContent);
+   const enabled=document.createElement("input");enabled.type="checkbox";enabled.checked=item.enabled;enabled.setAttribute("aria-label","Aktifkan hadiah "+label.textContent);
+   const save=document.createElement("button");save.type="button";save.className="secondary";save.textContent="SIMPAN";save.addEventListener("click",async()=>{save.disabled=true;try{await api("/api/admin/coin/rewards/"+encodeURIComponent(item.game_key),{method:"PUT",body:JSON.stringify({amount:Number(amount.value),enabled:enabled.checked})});toast("Hadiah "+label.textContent+" diperbarui.");}catch(e){toast(e.message,true)}finally{save.disabled=false}});
+   controls.append("COIN ",amount," Aktif ",enabled,save);row.append(label,controls);host.append(row);
+  });
+ }catch(e){$("coinRewardAdmin").textContent=e.message}
+}
 async function loadAdminRounds(){
  try{const data=await api("/api/admin/rounds");adminRoundsCache=data.rounds||[];renderAdmin()}
  catch(err){toast(err.message,true)}
