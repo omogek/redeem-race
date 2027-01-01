@@ -11,6 +11,7 @@ const $=id=>document.getElementById(id);
 function toast(message,error=false){const el=$("toast");el.textContent=message;el.className=error?"error":"";el.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.style.display="none",3200)}
 async function api(url,options={}){const res=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(adminPassword?{"x-admin-password":adminPassword}:{}),...(options.headers||{})}});const data=await res.json().catch(()=>({}));if(!res.ok)throw new Error(data.message||data.error||"Permintaan gagal.");return data}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function formatCoin(value){try{const raw=String(value??0);if(!/^-?\d+$/.test(raw))return "0";return BigInt(raw).toLocaleString("id-ID");}catch(_){return "0";}}
 async function refresh(){
  try{
   const data=await api("/api/state");
@@ -110,7 +111,7 @@ async function loadCoinUsers(){
   data.users.forEach(user=>{
    const card=document.createElement("div");card.style.cssText="padding:10px 0;border-bottom:1px solid #273244";
    const title=document.createElement("strong");title.textContent="#"+user.id+" · "+user.username+" / Roblox: "+user.roblox_username;
-   const balance=document.createElement("p");balance.className="muted";balance.textContent="Saldo total "+Number(user.balance).toLocaleString("id-ID")+" · Tersedia "+Number(user.available_balance).toLocaleString("id-ID")+" · Tertahan "+Number(user.reserved_balance).toLocaleString("id-ID")+" COIN";
+   const balance=document.createElement("p");balance.className="muted";balance.textContent="Saldo total "+formatCoin(user.balance)+" · Tersedia "+formatCoin(user.available_balance)+" · Tertahan "+formatCoin(user.reserved_balance)+" COIN";
    const status=document.createElement("p");status.className="muted";status.textContent="Status: "+user.account_status+" · Daftar: "+new Date(user.created_at).toLocaleString("id-ID");
    const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="LIHAT TRANSAKSI";view.addEventListener("click",()=>{ $("coinAdjustUserId").value=user.id;loadCoinTransactions(user.id);});
    card.append(title,balance,status,view);host.append(card);
@@ -123,7 +124,7 @@ async function loadCoinTransactions(userId=null){
   if(!data.transactions?.length){host.textContent="Belum ada transaksi.";return;}
   data.transactions.forEach(item=>{
    const row=document.createElement("div");row.style.cssText="padding:8px 0;border-bottom:1px solid #273244";
-   const line=document.createElement("strong");line.textContent=item.username+" · "+(Number(item.amount)>0?"+":"")+Number(item.amount).toLocaleString("id-ID")+" COIN";
+   const line=document.createElement("strong");line.textContent=item.username+" · "+(BigInt(String(item.amount??0))>0n?"+":"")+formatCoin(item.amount)+" COIN";
    const detail=document.createElement("p");detail.className="muted";detail.textContent=item.transaction_type+" · "+item.description+" · "+new Date(item.created_at).toLocaleString("id-ID");
    row.append(line,detail);host.append(row);
   });
@@ -134,7 +135,7 @@ $("coinAdjustSubmit").onclick=async()=>{
  const button=$("coinAdjustSubmit");button.disabled=true;
  try{
   const result=await api("/api/admin/coin/adjust",{method:"POST",body:JSON.stringify({userId:Number($("coinAdjustUserId").value),amount:Number($("coinAdjustAmount").value),reason:$("coinAdjustReason").value})});
-  toast("Saldo berhasil disesuaikan. Saldo total: "+Number(result.balance).toLocaleString("id-ID")+" COIN.");
+  toast("Saldo berhasil disesuaikan. Saldo total: "+formatCoin(result.balance)+" COIN.");
   $("coinAdjustAmount").value="";$("coinAdjustReason").value="";
   await loadCoinUsers();await loadCoinTransactions(Number($("coinAdjustUserId").value));
  }catch(e){toast(e.message,true)}finally{button.disabled=false}
