@@ -975,10 +975,7 @@ async function ensureCoinAccountSchema() {
       await pool.query("alter table public.omogek_coin_transactions drop constraint if exists omogek_coin_transactions_amount_check");
       await pool.query("alter table public.omogek_coin_transactions add constraint omogek_coin_transactions_amount_check check (amount <> 0 or transaction_type in ('redemption_hold','redemption_refund'))");
       await pool.query("update public.omogek_coin_transactions set amount=0 where transaction_type in ('redemption_hold','redemption_refund') and amount <> 0");
-      await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
-        select r.user_id,'redemption_paid',-r.coin_amount,'Penukaran Robux telah dibayar (nominal '||r.robux_amount||' Robux)','redemption_paid:'||r.id
-        from public.omogek_coin_redemptions r
-        where r.status='paid' and not exists (select 1 from public.omogek_coin_transactions t where t.reference_key='redemption_paid:'||r.id)`);
+
       await pool.query("create index if not exists omogek_coin_history_idx on public.omogek_coin_transactions(user_id,created_at desc)");
       await pool.query(`create table if not exists public.omogek_game_reward_config (game_key varchar(40) primary key, amount bigint not null check (amount >= 0), enabled boolean not null default true, updated_at timestamptz not null default now())`);
       await pool.query(`create table if not exists public.omogek_game_rewards (id bigserial primary key, game_key varchar(40) not null, round_id varchar(80) not null, user_id bigint not null references public.omogek_users(id) on delete restrict, amount bigint not null check (amount >= 0), awarded_at timestamptz not null default now(), unique(game_key,round_id))`);
@@ -993,6 +990,10 @@ async function ensureCoinAccountSchema() {
       )`);
       await pool.query("create index if not exists omogek_redemptions_user_idx on public.omogek_coin_redemptions(user_id,created_at desc)");
       await pool.query("create index if not exists omogek_redemptions_status_idx on public.omogek_coin_redemptions(status,created_at)");
+      await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
+        select r.user_id,'redemption_paid',-r.coin_amount,'Penukaran Robux telah dibayar (nominal '||r.robux_amount||' Robux)','redemption_paid:'||r.id
+        from public.omogek_coin_redemptions r
+        where r.status='paid' and not exists (select 1 from public.omogek_coin_transactions t where t.reference_key='redemption_paid:'||r.id)`);
       await pool.query(`create table if not exists public.omogek_coin_admin_audit (
         id bigserial primary key,
         user_id bigint not null references public.omogek_users(id) on delete restrict,
