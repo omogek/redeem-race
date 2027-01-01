@@ -101,6 +101,44 @@ async function refreshRedeemAdminOnline(){
 $("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards();await loadCoinRedemptions()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 const rewardLabels={redeem_race:"Redeem Race",tts:"TTS",tebak_gambar:"Tebak Gambar",cari_kata:"Cari Kata",default:"Game Baru (Default)"};
+
+async function loadCoinUsers(){
+ try{
+  const q=encodeURIComponent(($("coinUserSearch")?.value||"").trim());
+  const data=await api("/api/admin/coin/users?q="+q),host=$("coinUsersAdmin");host.replaceChildren();
+  if(!data.users?.length){host.textContent="Akun peserta tidak ditemukan.";return;}
+  data.users.forEach(user=>{
+   const card=document.createElement("div");card.style.cssText="padding:10px 0;border-bottom:1px solid #273244";
+   const title=document.createElement("strong");title.textContent="#"+user.id+" · "+user.username+" / Roblox: "+user.roblox_username;
+   const balance=document.createElement("p");balance.className="muted";balance.textContent="Saldo total "+Number(user.balance).toLocaleString("id-ID")+" · Tersedia "+Number(user.available_balance).toLocaleString("id-ID")+" · Tertahan "+Number(user.reserved_balance).toLocaleString("id-ID")+" COIN";
+   const status=document.createElement("p");status.className="muted";status.textContent="Status: "+user.account_status+" · Daftar: "+new Date(user.created_at).toLocaleString("id-ID");
+   const view=document.createElement("button");view.type="button";view.className="secondary";view.textContent="LIHAT TRANSAKSI";view.addEventListener("click",()=>{ $("coinAdjustUserId").value=user.id;loadCoinTransactions(user.id);});
+   card.append(title,balance,status,view);host.append(card);
+  });
+ }catch(e){$("coinUsersAdmin").textContent=e.message;}
+}
+async function loadCoinTransactions(userId=null){
+ try{
+  const data=await api("/api/admin/coin/transactions"+(userId?"?userId="+encodeURIComponent(userId):"")),host=$("coinTransactionsAdmin");host.replaceChildren();
+  if(!data.transactions?.length){host.textContent="Belum ada transaksi.";return;}
+  data.transactions.forEach(item=>{
+   const row=document.createElement("div");row.style.cssText="padding:8px 0;border-bottom:1px solid #273244";
+   const line=document.createElement("strong");line.textContent=item.username+" · "+(Number(item.amount)>0?"+":"")+Number(item.amount).toLocaleString("id-ID")+" COIN";
+   const detail=document.createElement("p");detail.className="muted";detail.textContent=item.transaction_type+" · "+item.description+" · "+new Date(item.created_at).toLocaleString("id-ID");
+   row.append(line,detail);host.append(row);
+  });
+ }catch(e){$("coinTransactionsAdmin").textContent=e.message;}
+}
+$("coinUserRefresh").onclick=loadCoinUsers;
+$("coinAdjustSubmit").onclick=async()=>{
+ const button=$("coinAdjustSubmit");button.disabled=true;
+ try{
+  const result=await api("/api/admin/coin/adjust",{method:"POST",body:JSON.stringify({userId:Number($("coinAdjustUserId").value),amount:Number($("coinAdjustAmount").value),reason:$("coinAdjustReason").value})});
+  toast("Saldo berhasil disesuaikan. Saldo total: "+Number(result.balance).toLocaleString("id-ID")+" COIN.");
+  $("coinAdjustAmount").value="";$("coinAdjustReason").value="";
+  await loadCoinUsers();await loadCoinTransactions(Number($("coinAdjustUserId").value));
+ }catch(e){toast(e.message,true)}finally{button.disabled=false}
+};
 async function loadCoinRedemptions(){
  try{
   const data=await api("/api/admin/coin/redemptions"),host=$("coinRedemptionAdmin");host.replaceChildren();
