@@ -98,9 +98,32 @@ async function refreshRedeemAdminOnline(){
   else data.participants.forEach(person=>{const li=document.createElement("li");li.textContent=person.username;list.append(li)});
  }catch(e){$("redeemAdminOnlineHint").textContent=e.message;$("redeemAdminOnlineList").replaceChildren()}
 }
-$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
+$("adminLogin").onclick=async()=>{adminPassword=$("adminPassword").value;try{await api("/api/admin/verify",{method:"POST"});$("adminArea").hidden=false;$("adminMessage").textContent="Admin aktif.";await loadAdminRounds();await refreshRedeemAdminOnline();await loadCoinRewards();await loadCoinRedemptions()}catch(e){adminPassword="";$("adminMessage").textContent="Password admin tidak valid.";toast("Password admin salah.",true)}};
 $("createRound").onsubmit=async e=>{e.preventDefault();try{await api("/api/admin/rounds",{method:"POST",body:JSON.stringify({gameName:$("gameName").value,roundName:$("roundName").value,code:[...$("createRound").querySelectorAll('input[name="secretCodePart"]')].map(input=>input.value).join("-")})});$("createRound").reset();toast("Ronde berhasil dibuat.");await refresh()}catch(err){toast(err.message,true)}};
 const rewardLabels={redeem_race:"Redeem Race",tts:"TTS",tebak_gambar:"Tebak Gambar",cari_kata:"Cari Kata",default:"Game Baru (Default)"};
+async function loadCoinRedemptions(){
+ try{
+  const data=await api("/api/admin/coin/redemptions"),host=$("coinRedemptionAdmin");host.replaceChildren();
+  if(!(data.redemptions||[]).length){host.textContent="Belum ada permintaan penukaran.";return;}
+  (data.redemptions||[]).forEach(item=>{
+   const card=document.createElement("div");card.style.cssText="padding:12px 0;border-bottom:1px solid #273244";
+   const title=document.createElement("strong");title.textContent="#"+item.id+" · "+item.username+" ("+item.roblox_username+")";
+   const detail=document.createElement("p");detail.className="muted";detail.textContent=Number(item.coin_amount).toLocaleString("id-ID")+" COIN → "+Number(item.robux_amount).toLocaleString("id-ID")+" Robux · "+String(item.status).toUpperCase();
+   const note=document.createElement("input");note.type="text";note.maxLength=240;note.placeholder="Catatan admin (opsional)";note.style.cssText="max-width:320px;width:100%;padding:8px;margin:4px 8px 4px 0";
+   card.append(title,detail);
+   if(item.admin_note){const previous=document.createElement("p");previous.className="muted";previous.textContent="Catatan: "+item.admin_note;card.append(previous);}
+   if(item.status==="pending"||item.status==="approved"){
+    const controls=document.createElement("div");controls.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";controls.append(note);
+    const addAction=(action,label)=>{const button=document.createElement("button");button.type="button";button.className="secondary";button.textContent=label;button.addEventListener("click",async()=>{button.disabled=true;try{await api("/api/admin/coin/redemptions/"+item.id+"/"+action,{method:"POST",body:JSON.stringify({note:note.value})});toast("Status penukaran #"+item.id+" diperbarui.");await loadCoinRedemptions();}catch(e){toast(e.message,true);button.disabled=false;}});controls.append(button);};
+    if(item.status==="pending")addAction("approve","SETUJUI");
+    if(item.status==="approved")addAction("paid","TANDAI SUDAH DIBAYAR");
+    addAction("reject","TOLAK & KEMBALIKAN COIN");
+    card.append(controls);
+   }
+   host.append(card);
+  });
+ }catch(e){$("coinRedemptionAdmin").textContent=e.message;}
+}
 async function loadCoinRewards(){
  try{const data=await api("/api/admin/coin/rewards");const host=$("coinRewardAdmin");host.replaceChildren();
   (data.rewards||[]).forEach(item=>{const row=document.createElement("div");row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #273244";
