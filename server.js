@@ -985,9 +985,12 @@ async function ensureCoinAccountSchema() {
         coin_amount bigint not null check (coin_amount >= 1000 and coin_amount % 1000 = 0),
         robux_amount bigint not null check (robux_amount = coin_amount / 100),
         status text not null default 'pending' check (status in ('pending','approved','rejected','paid')),
+        request_key varchar(64),
         admin_note varchar(240), created_at timestamptz not null default now(),
         updated_at timestamptz not null default now(), processed_at timestamptz
       )`);
+      await pool.query("alter table public.omogek_coin_redemptions add column if not exists request_key varchar(64)");
+      await pool.query("create unique index if not exists omogek_redemptions_request_key_idx on public.omogek_coin_redemptions(user_id,request_key) where request_key is not null");
       await pool.query("create index if not exists omogek_redemptions_user_idx on public.omogek_coin_redemptions(user_id,created_at desc)");
       await pool.query("create index if not exists omogek_redemptions_status_idx on public.omogek_coin_redemptions(status,created_at)");
       await pool.query(`insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key)
@@ -1185,21 +1188,29 @@ app.post("/api/admin/coin/adjust", adminOnly, async (req,res) => {
 
 app.post("/api/coin/redeem", coinAuth, async (req,res) => {
   const coinAmount=Number(req.body.coinAmount);
+  const requestKey=typeof req.body.requestKey==="string"?req.body.requestKey.trim():"";
+  if(!/^[a-f0-9-]{32,64}$/i.test(requestKey)) return res.status(400).json({error:"Kunci permintaan tidak valid. Silakan muat ulang halaman."});
   if(!Number.isSafeInteger(coinAmount)||coinAmount<1000||coinAmount>1000000000||coinAmount%1000!==0)
     return res.status(400).json({error:"Jumlah penukaran minimal 1.000 COIN dan harus kelipatan 1.000."});
   let client;
   try{
-    await ensureCoinAccountSchema();client=await pool.connect(); await client.query("begin");
+    await ensureCoinAccountSchema();client=await pool.connect();await client.query("begin");
     const wallet=await client.query("select balance,reserved_balance from public.omogek_wallets where user_id=$1 for update",[req.coinUser.id]);
     if(!wallet.rowCount){await client.query("rollback");return res.status(404).json({error:"Dompet tidak ditemukan."});}
     const available=Number(wallet.rows[0].balance)-Number(wallet.rows[0].reserved_balance);
+    const existing=await client.query("select id,coin_amount,robux_amount,status,created_at from public.omogek_coin_redemptions where user_id=$1 and request_key=$2",[req.coinUser.id,requestKey]);
+    if(existing.rowCount){
+      if(Number(existing.rows[0].coin_amount)!==coinAmount){await client.query("rollback");return res.status(409).json({error:"Kunci permintaan sudah digunakan untuk nominal berbeda. Silakan mulai permintaan baru."});}
+      await client.query("commit");
+      return res.status(200).json({redemption:existing.rows[0],availableBalance:available,reused:true});
+    }
     if(coinAmount>available){await client.query("rollback");return res.status(400).json({error:"Saldo COIN tersedia tidak mencukupi."});}
     const robuxAmount=coinAmount/100;
-    const created=await client.query("insert into public.omogek_coin_redemptions(user_id,coin_amount,robux_amount) values($1,$2,$3) returning id,coin_amount,robux_amount,status,created_at",[req.coinUser.id,coinAmount,robuxAmount]);
+    const created=await client.query("insert into public.omogek_coin_redemptions(user_id,coin_amount,robux_amount,request_key) values($1,$2,$3,$4) returning id,coin_amount,robux_amount,status,created_at",[req.coinUser.id,coinAmount,robuxAmount,requestKey]);
     await client.query("update public.omogek_wallets set reserved_balance=reserved_balance+$2,updated_at=now() where user_id=$1",[req.coinUser.id,coinAmount]);
     await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'redemption_hold',$2,$3,$4)",[req.coinUser.id,0,"Penahanan "+coinAmount+" COIN untuk penukaran "+robuxAmount+" Robux","redemption_hold:"+created.rows[0].id]);
     await client.query("commit");
-    res.status(201).json({redemption:created.rows[0],availableBalance:available-coinAmount});
+    res.status(201).json({redemption:created.rows[0],availableBalance:available-coinAmount,reused:false});
   }catch(e){if(client){try{await client.query("rollback")}catch(_){}}console.error(e);res.status(500).json({error:"Permintaan penukaran gagal. Silakan coba lagi."});}
   finally{if(client)client.release();}
 });
