@@ -932,6 +932,7 @@ async function ensureCoinAccountSchema() {
         created_at timestamptz not null default now()
       )\`);
       await pool.query("create index if not exists omogek_sessions_user_idx on public.omogek_sessions(user_id)");
+      await pool.query("create unique index if not exists omogek_roblox_username_unique on public.omogek_users(lower(roblox_username))");
       await pool.query(\`create table if not exists public.omogek_coin_transactions (
         id bigserial primary key,
         user_id bigint not null references public.omogek_users(id) on delete restrict,
@@ -1024,7 +1025,7 @@ app.post("/api/coin/register", async (req, res) => {
       await client.query("commit");
       coinSetSessionCookie(res, token, 60 * 60 * 24 * 30);
       return res.status(201).json({ ok: true, user: inserted.rows[0], balance: 0 });
-    } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username OMOGEK sudah digunakan." }); throw e; }
+    } catch (e) { try { await client.query("rollback"); } catch (_) {} if (e.code === "23505") return res.status(409).json({ error: "Username OMOGEK atau Roblox username sudah terdaftar." }); throw e; }
     finally { client.release(); }
   } catch (e) { console.error("OMOGEK_REGISTER_ERROR", e); return res.status(500).json({ error: "Registrasi gagal. Silakan coba lagi." }); }
 });
