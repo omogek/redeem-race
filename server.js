@@ -158,6 +158,7 @@ app.post("/api/submit", coinAuth, async (req, res) => {
       "update rounds set status='claimed', winner_username=$2, winner_at=now() where id=$1",
       [roundId, username]
     );
+    await coinCreditGameReward(client, "redeem_race", roundId, req.coinUser.id);
     await client.query("commit");
     return res.json({ status: "SUCCESS", message: "SUCCESS! YOU WIN", winner: username });
   } catch (e) {
@@ -449,7 +450,7 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
     client = await pool.connect();
     await ensureTtsTable();
     await client.query("begin");
-    const found = await client.query("select status, winner_username, winner_at from public.tts_board where id=1 for update");
+    const found = await client.query("select status, winner_username, winner_at, layout_version from public.tts_board where id=1 for update");
     const board = found.rows[0];
     if (board.status === "claimed") {
       await client.query("commit");
@@ -472,7 +473,7 @@ app.post("/api/tts/fill", coinAuth, async (req, res) => {
         "update public.tts_board set status='claimed', winner_username=$1, winner_at=now(), updated_at=now() where id=1 and status='open' returning status, winner_username, winner_at",
         [username]
       );
-      if (winnerUpdate.rowCount) finalBoard = winnerUpdate.rows[0];
+      if (winnerUpdate.rowCount) { finalBoard = winnerUpdate.rows[0]; await coinCreditGameReward(client, "tts", board.layout_version, req.coinUser.id); }
       else {
         const latest = await client.query("select status, winner_username, winner_at from public.tts_board where id=1");
         finalBoard = latest.rows[0];
@@ -678,6 +679,7 @@ app.post("/api/tebak-gambar/answer", coinAuth, async (req, res) => {
       return res.json({ status: "WRONG", remaining, error: "Jawaban belum tepat. Sisa percobaan: " + remaining + "." });
     }
     await client.query("update public.tg_rounds set status='won', winner_username=$2, winner_at=now() where id=$1", [roundId, username]);
+    await coinCreditGameReward(client, "tebak_gambar", roundId, req.coinUser.id);
     await client.query("commit");
     res.json({ status: "SUCCESS", winner: username, remaining });
   } catch (e) {
@@ -876,7 +878,8 @@ app.post("/api/cari-kata/claim",coinAuth,async(req,res)=>{
     await client.query("insert into public.word_search_progress(round_id,username_key,username,found_words) values($1,$2,$3,$4::jsonb) on conflict(round_id,username_key) do update set username=excluded.username,found_words=excluded.found_words,updated_at=now()",[roundId,usernameKey,username,JSON.stringify(updated)]);
     const complete=words.every(w=>updated.includes(w));
     if(complete){
-      await client.query("update public.word_search_rounds set status='won',winner_username=$2,winner_at=now() where id=$1 and status='open'",[roundId,username]);
+      const winnerUpdate=await client.query("update public.word_search_rounds set status='won',winner_username=$2,winner_at=now() where id=$1 and status='open' returning id",[roundId,username]);
+      if(winnerUpdate.rowCount)await coinCreditGameReward(client, "cari_kata", roundId, req.coinUser.id);
       await client.query("commit");return res.json({status:"COMPLETE",foundCount:updated.length,foundCells:findWordCells(round.grid,updated),winner:username});
     }
     await client.query("commit");return res.json({status:"CORRECT",foundCount:updated.length,foundCells:findWordCells(round.grid,updated)});
@@ -940,6 +943,9 @@ async function ensureCoinAccountSchema() {
       )\`);
       await pool.query("create unique index if not exists omogek_coin_reference_unique on public.omogek_coin_transactions(reference_key) where reference_key is not null");
       await pool.query("create index if not exists omogek_coin_history_idx on public.omogek_coin_transactions(user_id,created_at desc)");
+      await pool.query(`create table if not exists public.omogek_game_reward_config (game_key varchar(40) primary key, amount bigint not null check (amount >= 0), enabled boolean not null default true, updated_at timestamptz not null default now())`);
+      await pool.query(`create table if not exists public.omogek_game_rewards (id bigserial primary key, game_key varchar(40) not null, round_id varchar(80) not null, user_id bigint not null references public.omogek_users(id) on delete restrict, amount bigint not null check (amount >= 0), awarded_at timestamptz not null default now(), unique(game_key,round_id))`);
+      await pool.query("insert into public.omogek_game_reward_config(game_key,amount) values ('redeem_race',100),('tts',100),('tebak_gambar',50),('cari_kata',75),('default',50) on conflict (game_key) do nothing");
     })().catch(error => { coinAccountSchemaReady = null; console.error("OMOGEK_COIN_SCHEMA_ERROR", error); throw error; });
   }
   return coinAccountSchemaReady;
@@ -969,6 +975,19 @@ async function coinAuth(req, res, next) {
     if (!rows.length) return res.status(401).json({ error: "Sesi login berakhir. Silakan login kembali." });
     req.coinUser = rows[0]; next();
   } catch (e) { console.error(e); res.status(500).json({ error: "Gagal memeriksa sesi akun." }); }
+}
+async function coinCreditGameReward(client, gameKey, roundId, userId) {
+  const configured = await client.query("select amount,enabled from public.omogek_game_reward_config where game_key=$1", [gameKey]);
+  const config = configured.rows[0] || (await client.query("select amount,enabled from public.omogek_game_reward_config where game_key='default'")).rows[0] || {amount:50,enabled:true};
+  if (!config.enabled || Number(config.amount) <= 0) return 0;
+  const amount = Number(config.amount);
+  const referenceKey = "game_reward:" + gameKey + ":" + String(roundId);
+  const reward = await client.query("insert into public.omogek_game_rewards(game_key,round_id,user_id,amount) values($1,$2,$3,$4) on conflict(game_key,round_id) do nothing returning id", [gameKey,String(roundId),userId,amount]);
+  if (!reward.rowCount) return 0;
+  const wallet = await client.query("update public.omogek_wallets set balance=balance+$2,updated_at=now() where user_id=$1 returning user_id", [userId,amount]);
+  if (!wallet.rowCount) throw new Error("Dompet pemenang tidak ditemukan.");
+  await client.query("insert into public.omogek_coin_transactions(user_id,transaction_type,amount,description,reference_key) values($1,'game_reward',$2,$3,$4)", [userId,amount,"Hadiah juara pertama " + gameKey + " ronde " + roundId,referenceKey]);
+  return amount;
 }
 function coinPasswordHash(password, salt = crypto.randomBytes(16).toString("hex")) {
   const key = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -1039,6 +1058,16 @@ app.post("/api/coin/logout", async (req, res) => {
     coinSetSessionCookie(res, "", 0);
     res.json({ ok: true });
   } catch (e) { console.error(e); res.status(500).json({ error: "Logout gagal." }); }
+});
+app.get("/api/admin/coin/rewards", adminOnly, async (_req,res) => {
+  try { await ensureCoinAccountSchema(); const {rows}=await pool.query("select game_key,amount,enabled,updated_at from public.omogek_game_reward_config order by game_key"); res.json({rewards:rows}); }
+  catch(e) { console.error(e); res.status(500).json({error:"Gagal memuat pengaturan hadiah."}); }
+});
+app.put("/api/admin/coin/rewards/:gameKey", adminOnly, async (req,res) => {
+  const gameKey=cleanText(req.params.gameKey,40).toLowerCase(), amount=Number(req.body.amount), enabled=req.body.enabled!==false;
+  if(!/^[a-z0-9_]{2,40}$/.test(gameKey)||!Number.isSafeInteger(amount)||amount<0||amount>1000000000) return res.status(400).json({error:"Pengaturan hadiah tidak valid."});
+  try { await ensureCoinAccountSchema(); const {rows}=await pool.query("insert into public.omogek_game_reward_config(game_key,amount,enabled,updated_at) values($1,$2,$3,now()) on conflict(game_key) do update set amount=excluded.amount,enabled=excluded.enabled,updated_at=now() returning game_key,amount,enabled,updated_at",[gameKey,amount,enabled]); res.json({reward:rows[0]}); }
+  catch(e) { console.error(e); res.status(500).json({error:"Gagal menyimpan pengaturan hadiah."}); }
 });
 app.get("/api/coin/health", async (_req, res) => {
   try { await ensureCoinAccountSchema(); res.json({ ok: true, accountSystem: "ready" }); }
